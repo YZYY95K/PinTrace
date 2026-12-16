@@ -103,6 +103,19 @@ class ReplayTests(unittest.TestCase):
             d.build(["g02"])
         self.assertEqual(len(d.build(["g01", "g02"]).parts), 3)
 
+    def test_endpoint_renamed_and_original_ref_reassigned(self):
+        a = circuit(P=["L", "R"])
+        b = parse_enet(payload(part("X1", ["L"], uid="u-J1"), part("J2", ["R"]),
+                               part("J1", ["L"], uid="probe")), {"X1": "J1", "J1": "TP"})
+        d = Delta(a, b)
+        self.assertEqual(d.build({g["id"] for g in d.groups}).parts, b.parts)
+        self.assertEqual(attempt(a, b, "P")["state"], "verified")
+
+    def test_case_variants_are_not_valid_together(self):
+        d = Delta(circuit(a=["L"]), circuit(A=["R"]))
+        with self.assertRaisesRegex(InputError, "冲突"):
+            d.build(["g01"])
+
     def test_floating_state_is_distinct(self):
         a = circuit(D=[""])
         b = circuit(D=["U"])

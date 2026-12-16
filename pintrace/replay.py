@@ -125,17 +125,22 @@ class Delta:
         """Apply selected actions; never merge unaligned nets by accident."""
         use = set(selected)
         require(use <= {g["id"] for g in self.groups}, "unknown_change", "改动编号不在当前区间。")
-        left, right = self.boards
+        complete = bool(use) and len(use) == len(self.groups)
         # Matched nets share an abstract identity. If an unmatched net used
         # the same label, there is no license to connect it to the alias.
-        keys, items, seen, ids = set(), [], set(), set()
+        keys, items, seen, ids, names = set(), [], set(), set(), set()
         for ref in self.refs:
-            side = int(self.devices.get(ref) in use)
+            # With the entire delta applied, use the submitted terminal
+            # physical names and UIDs even for logically retained devices.
+            # Net memberships are still reconstructed independently.
+            side = int(complete or self.devices.get(ref) in use)
             part = self.boards[side].parts.get(ref)
             if part is None:
                 continue
-            require(part.physical.casefold() not in seen and (not part.uid or part.uid not in ids),
+            require(ref.casefold() not in names and part.physical.casefold() not in seen
+                    and (not part.uid or part.uid not in ids),
                     "hybrid_identity", "组合中的原位号或器件标识冲突。")
+            names.add(ref.casefold())
             seen.add(part.physical.casefold())
             ids.add(part.uid)
             pins = []

@@ -101,8 +101,11 @@ class IdentityBook:
                     # Coexisting parts are not new candidates.
                     prior = self.first_seen[name].parts
                     for key, other in board.parts.items():
+                        old = prior.get(key)
+                        distinct = (not old or old.identity != other.identity
+                                    or (old.uid and other.uid and old.uid != other.uid))
                         if (other.identity == anchor.identity and not (other.uid and anchor.uid)
-                                and (key not in prior or prior[key].identity != other.identity)):
+                                and distinct):
                             raise InputError("possible_rename",
                                              "旧位号消失，同时出现无法排除的同型器件。请核实映射。")
                 continue

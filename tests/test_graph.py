@@ -121,6 +121,9 @@ class ConnectivityTests(unittest.TestCase):
             self.assertEqual(results(rules("P", identity="reviewed_refs"), a, b)[1]["state"], "fail")
         old, same = revision("P", "uP", "Q"), revision("Q", "")
         self.assertEqual(results(rules("P"), old, same)[1]["state"], "fail")
+        before = parse_enet(payload(part("J1", ["L"]), part("J2", ["R"]),
+                                    part("P", ["L", "R"], uid=""), part("Q", ["X", "Y"], uid="old")))
+        self.assertEqual(results(rules("P"), before, revision("Q", "new"))[1]["code"], "possible_rename")
 
     def test_show_original_pins_for_reviewed_aliases(self):
         board = parse_enet(wiring(J1=["L"], K2=["R"], Q=["L", "R"]), {"Q": "P", "K2": "J2"})
