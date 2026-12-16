@@ -55,7 +55,7 @@ def bundle(out):
              "lab": lab, "photos": figures, "runs": records["runs"]}
     # All content originates in the fixed showcase corpus.
     value = json.dumps(patch, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    template = (ROOT / "tools/showcase.html").read_text("utf-8")
+    template = (ROOT / "tools/showcase.html.in").read_text("utf-8")
     script = template.split("<script>", 1)[1].split("</script>", 1)[0]
     check(template.count("{{DATA}}") == 1, "示例模板")
     page = template.replace("{{DATA}}", value).replace(
