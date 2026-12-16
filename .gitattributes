@@ -1,5 +1,11 @@
 * text=auto eol=lf
 *.enet -text
 *.png binary
+*.jpg binary
+*.mp4 binary
+*.zip binary
+*.eprj3 binary
+*.esch2 -text
+*.epcb2 -text
 *.bat text eol=crlf
 *.cmd text eol=crlf
