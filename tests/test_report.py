@@ -132,6 +132,28 @@ class HtmlReportTests(unittest.TestCase):
         report["replay"]["groups"][1]["user"] = "private-location"
         self.assertNotIn("private-location", render_html(report))
 
+    def test_physical_names_replacements_and_static_text(self):
+        report = sample()
+        row = report["snapshots"][1]
+        row["change"]["replaced"] = ["R9"]
+        into, bridge, out = row["path"]
+        into["to_physical"] = "LK9.1"
+        bridge.update(from_physical="LK9.1", to_physical="LK9.2", via_physical="LK9")
+        out["from_physical"] = "LK9.2"
+        island = report["snapshots"][2]["islands"][0]
+        island["physical_pins"] = ["P7.01"]
+        html = render_html(report)
+        payload = self.payload(html)
+        self.assertEqual(payload["snapshots"][1]["change"]["replaced"], ["R9"])
+        self.assertEqual(payload["snapshots"][1]["path"], row["path"])
+        self.assertEqual(payload["snapshots"][2]["islands"][0], island)
+        fallback = html.split("<noscript>")[1].split("</noscript>")[0]
+        self.assertIn("首次失败前最近通过　v2", fallback)
+        self.assertIn("器件替换　R9", fallback)
+        self.assertIn("P7.01 ─ IN ─ LK9.1 ─ [LK9] ─ LK9.2 ─ OUT ─ J2.1", fallback)
+        self.assertIn("撤回「移除 JP1」　通过", fallback)
+        self.assertIn("撤回「移除 JP2」　通过", fallback)
+
     def test_missing_optional_fields_and_empty_reports(self):
         for report in ({}, {"title": None, "summary": None, "snapshots": [], "replay": None},
                        {"snapshots": [{"id": "01", "state": "unknown", "reason": None}]}):

@@ -14,8 +14,9 @@ def _fields(keys: str, **children) -> dict:
     return {**dict.fromkeys(keys.split()), **children}
 
 
-_STEP = _fields("from to kind via")
-_PROOF = _fields("state code reason", path=[_STEP], islands=[_fields("pin count pins nets")])
+_STEP = _fields("from to kind via from_physical to_physical via_physical")
+_PROOF = _fields("state code reason", path=[_STEP],
+                 islands=[_fields("pin count pins nets physical_pins")])
 _PUBLIC = _fields(
     "schema title source target identity empty_net",
     bridges=[_fields("ref pins part")],
@@ -27,7 +28,7 @@ _PUBLIC = _fields(
         **_PROOF,
         endpoints=[_fields("pin physical net")],
         stats=_fields("components pins nets floating bridges"),
-        change=_fields("added removed rewired equivalent", renamed=[_fields("from to count")]),
+        change=_fields("added removed replaced rewired equivalent", renamed=[_fields("from to count")]),
     )],
     replay=_fields(
         "state from to reason kept trials",
@@ -59,11 +60,36 @@ def _digest(text: str) -> str:
     return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
 
 
+def _static_proof(row: dict) -> str:
+    """Compact, escaped text for readers that disable scripting."""
+    endpoints = row.get("endpoints") or []
+    names = {e["pin"]: e["physical"] for e in endpoints if e.get("physical") and e.get("pin")}
+    lines = []
+    if endpoints:
+        pins = [f"{e.get('physical') or e.get('pin') or '无'} · {e.get('net') or '无'}"
+                for e in endpoints]
+        lines.append("原始引脚　" + "　/　".join(pins))
+    steps = row.get("path") or []
+    if steps:
+        start = steps[0].get("from")
+        route = [steps[0].get("from_physical") or names.get(start, start) or "无"]
+        for step in steps:
+            end = step.get("to")
+            via = step.get("via_physical") or step.get("via") or "无"
+            route.append(f"[{via}]" if step.get("kind") == "bridge" else via)
+            route.append(step.get("to_physical") or names.get(end, end) or "无")
+        lines.append("路径　" + " ─ ".join(route))
+    replaced = (row.get("change") or {}).get("replaced")
+    if replaced:
+        lines.append("器件替换　" + "、".join(replaced))
+    return "".join("<div class=\"meta\">" + escape(line) + "</div>" for line in lines)
+
+
 def _fallback(data: dict) -> str:
     states = {"pass": "通过", "fail": "断开", "unknown": "未知"}
     summary = data.get("summary") or {}
     lines = [
-        "<noscript><h2>版本摘要</h2>",
+        "<noscript><div class=\"static\"><h2>版本摘要</h2>",
         "<p>" + escape(f"{data.get('source') or '无'} ↔ {data.get('target') or '无'}") + "</p>",
         "<p>首次观察失败　" + escape(str(summary.get("first_fail") or "无"))
         + "　　首次相邻确认断开　" + escape(str(summary.get("first_break") or "无"))
@@ -71,12 +97,29 @@ def _fallback(data: dict) -> str:
     ]
     if summary.get("gaps"):
         lines.append("<p>未知版本缺少可靠证据，跨越缺口不确认断开或恢复。</p>")
+    if summary.get("first_fail") and summary.get("first_is_exact") is False:
+        lines.append("<p>无法确定最早的断开发生在哪一版。</p>")
+    if summary.get("last_pass"):
+        lines.append("<p>首次失败前最近通过　" + escape(str(summary["last_pass"])) + "</p>")
     lines.append("<ol>")
     for row in data.get("snapshots") or []:
         state = states.get(row.get("state"), "未知")
-        lines.append("<li>" + escape(f"{row.get('id') or '无'}　{state}　{row.get('reason') or ''}")
-                     + "</li>")
-    lines.append("</ol><p>启用 JavaScript 可在本地查看拓扑、端点和重放记录。</p></noscript>")
+        event = row.get("event") or row.get("reason") or ""
+        lines.append("<li>" + escape(f"{row.get('id') or '无'}　{state}　{event}　{row.get('note') or ''}")
+                     + _static_proof(row) + "</li>")
+    lines.append("</ol>")
+    replay = data.get("replay") or {}
+    if replay:
+        groups = {g.get("id"): g.get("title") for g in replay.get("groups") or []}
+        lines.append("<h2>组合重放　" + escape(f"{replay.get('from') or '无'} → {replay.get('to') or '无'}")
+                     + "</h2><p>" + escape(str(replay.get("reason") or "无")) + "</p><ol>")
+        for item in replay.get("checks") or []:
+            omitted = item.get("omit")
+            label = "应用保留改动" if omitted is None else "撤回「" + str(groups.get(omitted) or omitted) + "」"
+            lines.append("<li>" + escape(label) + "　" + states.get(item.get("state"), "未知")
+                         + _static_proof(item) + "</li>")
+        lines.append("</ol>")
+    lines.append("<p>方括号标出许可桥接的位号。启用 JavaScript 可在本地查看拓扑与明细。</p></div></noscript>")
     return "".join(lines)
 
 
@@ -157,6 +200,9 @@ h3{font-size:14px}
 code,.mono{font-family:var(--mono);unicode-bidi:isolate;white-space:pre-wrap}
 small,.meta,dt,footer{color:var(--muted);font-size:12px}
 .paper{margin:auto;width:min(1200px,100%);padding:0 32px}
+.static li{padding:7px 0;border-top:1px solid var(--line)}
+.static ol{padding-left:24px}
+.static .meta{font-size:13px}
 header,.brand,.headline,#pair,.totals,.line,.status,.check,.pin,.replay-head,.flight,.paths{display:flex;align-items:center}
 header,.headline,.replay-head,.line,.check,.flight{justify-content:space-between;gap:12px}
 header{min-height:64px;border-bottom:1px solid var(--line);padding:10px 0;flex-wrap:wrap}
@@ -195,6 +241,10 @@ aside{border-left:1px solid var(--line)}
 #focus h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #focus{scroll-margin-top:14px}
 #focus p{margin-top:4px;color:var(--muted);font-size:13px}
+#focus .gap-note,aside .gap-note{color:var(--uncertain)}
+.compare{border-radius:5px;background:#e8f4f1;color:var(--accent);font-weight:650;font-size:13px;
+  padding:7px 11px;text-align:left}
+.compare:hover{background:#d3ebe5}
 #proof:not(:empty){margin-top:12px}
 .line{flex-wrap:wrap}
 .link{font-weight:600;color:var(--accent);font-size:13px;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
@@ -272,6 +322,8 @@ footer{padding:18px 0 24px}
   .paper{padding:0 12px}
   .brand strong{font-size:19px}
   .headline{gap:6px;display:grid;grid-template-columns:minmax(0,1fr)}
+  #focus .line{gap:6px}
+  .compare{min-height:36px}
   #pair{font-size:16px}
   #summary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px;margin-bottom:12px}
   #summary div:nth-child(3){padding-left:0;border-left:0}
@@ -434,16 +486,36 @@ _SCRIPT = r"""
   function terminal(pin){
     return node("div","pin",code(pin,true));
   }
+  // Some v1 reports carry physical names only for endpoints. Resolve within
+  // this snapshot, never borrow an alias from another revision or a replay.
+  function original(obj,pin){
+    return list(obj?.endpoints).find(e=>e.pin===pin)?.physical || pin;
+  }
+  function rowPin(obj,step,key){
+    return step[key+"_physical"] || original(obj,step[key]);
+  }
+  function islandPins(obj,side){
+    const pins=list(side.pins), mapped=list(side.physical_pins);
+    return pins.map((pin,i)=> (mapped.length===pins.length && mapped[i]) || original(obj,pin));
+  }
+  function islandStart(obj,side){
+    const i=list(side.pins).indexOf(side.pin);
+    return islandPins(obj,side)[i] || original(obj,side.pin);
+  }
+  function paired(physical,canonical){
+    return physical===canonical ? code(canonical) :
+      node("span","",code(physical),node("small","","（规范 "+text(canonical)+"）"));
+  }
   function diagram(obj){
     const path = list(obj.path), islands = list(obj.islands);
     const figure = node("figure","diagram "+state(obj));
     const caption = title=>node("figcaption","",title+"　·　网表拓扑示意，非实物走线");
     if(state(obj)==="pass" && path.length){
       figure.append(caption("可达路径"));
-      const route = node("div","route",terminal(path[0].from));
+      const route = node("div","route",terminal(rowPin(obj,path[0],"from")));
       for(const step of path){
-        route.append(node("div","edge",code(step.via,true),wire(step.kind),node("small","",kind(step))),
-          terminal(step.to));
+        route.append(node("div","edge",code(step.via_physical || step.via,true),wire(step.kind),
+          node("small","",kind(step))),terminal(rowPin(obj,step,"to")));
       }
       const track = node("div","track",route);
       track.tabIndex=0;
@@ -452,7 +524,7 @@ _SCRIPT = r"""
       figure.append(track);
     }else if(state(obj)==="fail" && islands.length===2){
       figure.append(caption("两侧可达范围"));
-      const bank = side=>node("div","bank",terminal(side.pin),code(joined(side.nets),true),
+      const bank = side=>node("div","bank",terminal(islandStart(obj,side)),code(joined(side.nets),true),
         node("small","","可达 "+text(side.count)+" 个引脚"));
       figure.append(node("div","split",bank(islands[0]),node("div","gap",wire("gap"),"不连通"),bank(islands[1])));
     }else{
@@ -461,25 +533,29 @@ _SCRIPT = r"""
     }
     return figure;
   }
-  function stepTable(title,steps){
+  function stepTable(title,steps,obj){
     return table(title,["起点","关系","网络或位号","终点"],
-      list(steps).map(step=>[code(step.from),kind(step),code(step.via),code(step.to)]));
+      list(steps).map(step=>[paired(rowPin(obj,step,"from"),step.from),kind(step),
+        paired(step.via_physical || step.via,step.via),paired(rowPin(obj,step,"to"),step.to)]));
   }
   function proofDetails(obj){
     const path = list(obj.path), islands = list(obj.islands);
     if(!path.length && !islands.length) return null;
     return fold(path.length ? "逐步路径与完整网名" : "两侧可达引脚与网络",
-      stepTable("路径明细",path),
+      stepTable("路径明细",path,obj),
       table("从各端点可达的集合",["端点","数量","可达引脚","网络"],
-        islands.map(side=>[code(side.pin),side.count,code(joined(side.pins)),code(joined(side.nets))])));
+        islands.map(side=>[paired(islandStart(obj,side),side.pin),side.count,
+          paired(joined(islandPins(obj,side)),joined(side.pins)),code(joined(side.nets))])));
   }
   function interrupted(){
     const steps = list(replay?.breaks);
     if(!steps.length) return null;
     const firstStep = steps.find(s=>s.kind==="bridge") || steps[0];
-    const extra = steps.length>1 ? " "+steps.length+" 处，含" : "";
-    return node("div","broken",node("strong","","基准路径中断"+extra),
-      code(text(firstStep.from)+" ─ "+text(firstStep.via)+" ─ "+text(firstStep.to),true),
+    const baseline=snapshots[version(replay.from)];
+    const link=[rowPin(baseline,firstStep,"from"),firstStep.via_physical || firstStep.via,
+                rowPin(baseline,firstStep,"to")];
+    return node("div","broken",node("strong","","重放基准路径中断 "+steps.length+" 步"),
+      code(link.map(text).join(" ─ "),true),
       node("small","",kind(firstStep)+" · "+text(replay.from)+" → "+text(replay.to)));
   }
   function changes(change){
@@ -487,7 +563,8 @@ _SCRIPT = r"""
     const summary = change.equivalent===true ? "连接分区相同" :
       change.equivalent===false ? "连接分区有变化" : "连接分区无法比较";
     return node("div","",node("p","",summary),
-      fields([["新增",joined(change.added)],["移除",joined(change.removed)],["改接引脚",joined(change.rewired)]]),
+      fields([["新增",joined(change.added)],["移除",joined(change.removed)],
+              ["器件替换",joined(change.replaced)],["改接引脚",joined(change.rewired)]]),
       table("网络更名",["原名","新名","引脚数"],
         list(change.renamed).map(it=>[code(it.from),code(it.to),it.count])));
   }
@@ -495,7 +572,8 @@ _SCRIPT = r"""
     if(!change) return null;
     const notes=[];
     if(change.equivalent===true) notes.push("连接分区相同");
-    for(const [label,rows] of [["新增",change.added],["移除",change.removed],["改接",change.rewired]]){
+    for(const [label,rows] of [["替换",change.replaced],["新增",change.added],
+                              ["移除",change.removed],["改接",change.rewired]]){
       if(list(rows).length) notes.push(label+" "+(rows.length<=2 ? joined(rows) : rows.length+" 项"));
     }
     const names=list(change.renamed);
@@ -533,11 +611,18 @@ _SCRIPT = r"""
     const notes = [...new Set(remarks.filter(Boolean))];
     if(notes.length) focus.append(node("p","",notes.join("　·　")));
   }
-  function toVersion(idx){
-    revisionButtons[idx]?.click();
-    revisionButtons[idx]?.focus();
+  function gapBetween(from,to){
+    if(from<0 || to<=from) return "";
+    const unknown=snapshots.slice(from+1,to).filter(row=>state(row)==="unknown");
+    if(!unknown.length) return "";
+    return unknown.length<=2 ? joined(unknown.map(row=>row.id)) : unknown.length+" 个版本";
   }
-  function showSnapshot(idx){
+  function toVersion(idx,back=-1){
+    showSnapshot(idx,back);
+    const target=byId("focus").querySelector("button") || revisionButtons[idx];
+    target?.focus();
+  }
+  function showSnapshot(idx,back=-1){
     const row = snapshots[idx];
     select(revisionButtons,idx);
     select(checkButtons,-1);
@@ -548,17 +633,23 @@ _SCRIPT = r"""
     }
     let prev=idx-1;
     while(prev>=0 && state(snapshots[prev])!=="pass") prev--;
+    const gap=state(row)==="fail" ? gapBetween(prev,idx) : "";
     let other;
-    if(state(row)!=="pass" && prev>=0){
-      other = action("查看上次通过 "+text(snapshots[prev].id),()=>toVersion(prev));
+    if(back>=0){
+      other=action("回看 "+text(snapshots[back].id)+" "+states[state(snapshots[back])],
+        ()=>toVersion(back),"compare");
+    }else if(state(row)!=="pass" && prev>=0){
+      const label=gap ? "查看缺口前路径" : "查看最后通过路径";
+      other=action(label+" · "+text(snapshots[prev].id),()=>toVersion(prev,idx),"compare");
     }else if(idx!==first && first>=0){
-      other = action("查看首次失败 "+text(summary.first_fail),()=>toVersion(first));
+      other=action("回看首次失败 · "+text(summary.first_fail),()=>toVersion(first),"compare");
     }
     describe(row,"快照 "+text(row.id),[row.event,row.note,row.reason],other);
+    if(gap) byId("focus").append(node("p","gap-note",gap+" 未知，无法确认断开发生在哪一版。"));
     const pins = list(row.endpoints);
     const originals = pins.map(e=>{
       const alias=e.physical && e.physical!==e.pin ? "（对应 "+text(e.pin)+"）" : "";
-      return node("span","",code(e.physical),alias," · ",code(e.net,true));
+      return node("span","",code(e.physical || e.pin),alias," · ",code(e.net,true));
     });
     proof.replaceChildren(diagram(row));
     if(pins.length) proof.append(node("div","info originals",node("strong","","原始引脚"),...originals));
@@ -575,7 +666,7 @@ _SCRIPT = r"""
   function checkLabel(ch){
     const title = node("span","",node("strong","",checkName(ch)));
     if(state(ch)==="pass" && list(ch.path).length){
-      const bridges=ch.path.filter(step=>step.kind==="bridge").map(step=>step.via);
+      const bridges=ch.path.filter(step=>step.kind==="bridge").map(step=>step.via_physical || step.via);
       const hint=bridges.length ? "经 "+bridges.join(" → ")+" 桥接" : "同网 "+text(ch.path[0].via);
       const line=node("small","ellipsis",hint);
       line.title=hint;
@@ -632,6 +723,8 @@ _SCRIPT = r"""
     side.append(node("div","replay-head",node("h2","","组合重放"),node("strong","",verdict)),
       node("div","flight",code(text(replay.from)+" → "+text(replay.to)),
         node("span","","计算 "+text(replay.trials)+" 种组合")));
+    const gap=gapBetween(version(replay.from),version(replay.to));
+    if(gap) side.append(node("p","gap-note",gap+" 未知。重放只比较两端，无法推断中间版本的状态。"));
     const verified=replay.state==="verified";
     if(kept.length){
       side.append(node("p","groups",(verified?"保留改动　":"候选改动　")+joined(kept.map(groupName))));
@@ -673,7 +766,7 @@ _SCRIPT = r"""
       log.append(fold("逐版记录与未知区间",fields([["首次失败前最近通过",summary.last_pass]]),versions,gaps));
     }
     if(replay){
-      const steps=stepTable("基准通过路径中，在目标版中断的连接",replay.breaks);
+      const steps=stepTable("基准通过路径中，在目标版中断的连接",replay.breaks,snapshots[version(replay.from)]);
       const detail=table("改动分组",["编号","是否保留","改动","明细","引脚"],
         groups.map(g=>[g.id,kept.includes(g.id)?"保留":"未保留",g.title,g.detail,code(joined(g.pins))]));
       const trace=table("实际计算的组合",["应用组","结果","判定码","依据"],

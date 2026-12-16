@@ -65,19 +65,22 @@ function check(html, name, extra) {
     const active = () => all('button[aria-pressed="true"]');
     const first = items.findIndex(row => row.id === data.summary?.first_fail);
     if (items.length) assert.equal(active()[0], revisions[Math.max(first, 0)]);
+    if (data.summary?.last_pass)
+      assert.ok(text("noscript").includes("首次失败前最近通过　" + data.summary.last_pass));
     function evidence(item, button) {
       assert.equal(active().length, 1);
       assert.equal(active()[0], button);
       assert.ok(one("#proofTitle .status." + item.state));
+      const physical = pin => item.endpoints?.find(e => e.pin === pin)?.physical || pin;
       const steps = item.state === "pass" ? item.path || [] : [];
-      assert.deepEqual(all("#proof .edge code").map(e => e.textContent), steps.map(s => s.via));
+      assert.deepEqual(all("#proof .edge code").map(e => e.textContent), steps.map(s => s.via_physical || s.via));
       if (steps.length) {
         assert.deepEqual(all("#proof .route .pin code").map(e => e.textContent),
-          [steps[0].from, ...steps.map(s => s.to)]);
+          [steps[0].from_physical || physical(steps[0].from), ...steps.map(s => s.to_physical || physical(s.to))]);
       }
       if (item.state === "fail" && item.islands?.length === 2) {
         assert.deepEqual(all("#proof .bank .pin code").map(e => e.textContent),
-          item.islands.map(s => s.pin));
+          item.islands.map(s => s.physical_pins?.[s.pins.indexOf(s.pin)] || physical(s.pin)));
       }
       if (item.state === "unknown") assert.equal(one("#proof .diagram"), null);
       assert.equal(new Set(all("[id]").map(e => e.id)).size, all("[id]").length);
@@ -90,6 +93,24 @@ function check(html, name, extra) {
         if (e.physical) assert.ok(text("#proof").includes(e.physical));
       }
       if (row.note) assert.ok(text("#focus").includes(row.note));
+      for (const ref of row.change?.replaced || []) {
+        assert.ok(text("#proof details:last-child summary").includes("替换"));
+        assert.ok(text("#proof details:last-child").includes(ref));
+      }
+      if (row.state === "fail") {
+        let prev = i - 1;
+        while (prev >= 0 && items[prev].state !== "pass") prev--;
+        if (prev >= 0) {
+          const gap = items.slice(prev + 1, i).some(s => s.state === "unknown");
+          assert.equal(Boolean(one("#focus .gap-note")), gap);
+          assert.ok(text("#focus button").includes(items[prev].id));
+          one("#focus button").click();
+          evidence(items[prev], revisions[prev]);
+          assert.ok(text("#focus button").includes(row.id));
+          one("#focus button").click();
+          evidence(row, revisions[i]);
+        }
+      }
     });
     checks.forEach((ch, i) => {
       replays[i].click();
@@ -134,6 +155,26 @@ check(fixture, "parallel branches", ({one, all, text, revisions, replays}) => {
     one("#focus button").click();
     assert.equal(revisions[2].getAttribute("aria-pressed"), "true");
   }
+});
+
+const physical = structuredClone(example);
+const [into, bridge, out] = physical.snapshots[1].path;
+into.to_physical = "LK9.1";
+Object.assign(bridge, {from_physical: "LK9.1", to_physical: "LK9.2", via_physical: "LK9"});
+out.from_physical = "LK9.2";
+physical.snapshots[1].change.replaced = ["R9"];
+const bank = physical.snapshots[2].islands[0];
+Object.assign(bank, {pins: ["J1.01", "R1.2"], count: 2, physical_pins: ["P7.01", "R9.2"]});
+physical.replay.checks[1].path = [into, bridge, out];
+check(render(physical), "physical path and replaced component", ({text, revisions, all}) => {
+  revisions[1].click();
+  assert.ok(text("#proof details:first-of-type").includes("规范 JP1.1"));
+  assert.ok(text("#proof details:last-child summary").includes("替换 R9"));
+  assert.ok(text("#proof details:last-child summary").includes("连接分区相同"));
+  assert.equal(all("#checks small")[0].textContent, "经 LK9 桥接");
+  revisions[2].click();
+  assert.ok(text("#proof details:first-of-type").includes("P7.01、R9.2"));
+  assert.ok(text("#proof details:first-of-type").includes("J1.01、R1.2"));
 });
 
 const gap = structuredClone(example);
