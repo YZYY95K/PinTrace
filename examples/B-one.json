@@ -1,0 +1,44 @@
+{
+  "title": "B　两只并联跳线的组合验证",
+  "schema": "pintrace/1",
+  "source": "J1.1",
+  "target": "J2.1",
+  "identity": "strict",
+  "empty_net": "unknown",
+  "bridges": [
+    {
+      "ref": "JP1",
+      "pins": [
+        "1",
+        "2"
+      ],
+      "part": "C21189"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "B11",
+      "enet": "inputs/B11.enet",
+      "note": "两只跳线和辅助电阻 R4 都在。"
+    },
+    {
+      "id": "B10",
+      "enet": "inputs/B10.enet",
+      "note": "对照一，保留 JP1 和 R4。"
+    },
+    {
+      "id": "B01",
+      "enet": "inputs/B01.enet",
+      "note": "对照二，保留 JP2 和 R4。"
+    },
+    {
+      "id": "B00",
+      "enet": "inputs/B00.enet",
+      "note": "移除两只跳线，同时移除辅助电阻 R4。"
+    }
+  ],
+  "replay": {
+    "from": "B11",
+    "to": "B00"
+  }
+}

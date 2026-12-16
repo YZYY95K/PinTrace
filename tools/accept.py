@@ -19,6 +19,7 @@ EX = ROOT / "examples"
 STATES = {
     "A": ("PPPPPFFF", "A06", "A06", [], True, []),
     "B": ("PPPF", "B00", "B00", [], True, []),
+    "B-one": ("PPFF", "B01", "B01", [], True, []),
     "C": ("PFFPUFP", "C02", "C02", ["C04", "C07"], True,
           [dict(first="C05", last="C05", before="C04", after="C06")]),
     "D": ("PUFPF", "D03", "D05", ["D04"], False,
@@ -96,6 +97,11 @@ def verify_case(key, doc):
             check(built.parts == read(control).parts, control + " 器件与引脚")
         check([w["path"] for w in checks[1:]] == [rows[1]["path"], rows[2]["path"]],
               "单改对照路径")
+    if key == "B-one":
+        original = json.loads((EX / "B.json").read_bytes())
+        original["bridges"] = original["bridges"][:1]
+        check(original == json.loads((EX / "B-one.json").read_bytes()), "只改变许可")
+        check(rows[2]["stats"]["bridges"] == 0, "不自动许可另一只跳线")
     return actual
 
 
@@ -121,7 +127,7 @@ def validate_device(base, docs):
 
 
 def main():
-    p = argparse.ArgumentParser(description="复核已发布的四组示例与本机实测记录。")
+    p = argparse.ArgumentParser(description="复核四组示例、单项许可对照与本机实测记录。")
     p.add_argument("--out", type=Path, help="另生成各例的 HTML 和 JSON 报告")
     p.add_argument("--device", type=Path, help="本机另存的完整项目实测报告根目录")
     args = p.parse_args()
