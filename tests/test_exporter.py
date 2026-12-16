@@ -34,6 +34,7 @@ class FakeCli:
         self.copies = []
         self.sessions = {"existing": {"sessionId": "existing", "origin": "user", "title": SECRET}}
         self.mode = "HALF_OFFLINE"
+        self.mode_after_open = None
         self.doctor = {"connected": True, "versionMatch": True, "bridgeVersion": VERSION, "endpoint": SECRET}
         self.invoke = lambda path: payload()
         self.opened = {}
@@ -58,6 +59,8 @@ class FakeCli:
             self.copies.append(Path(args[3]))
             value = {"sessionId": "new", "headless": True, "path": args[3], "renderId": 3, **self.opened}
             self.sessions.setdefault(value["sessionId"], {"origin": "cli", **value})
+            if self.mode_after_open:
+                self.mode = self.mode_after_open
             if self.open_timeout:
                 raise subprocess.TimeoutExpired(command, timeout, output=SECRET.encode())
         elif args[:5] == ["invoke", "--session", "new", "--code-file", "-"]:
@@ -68,7 +71,7 @@ class FakeCli:
                 self.close_errors -= 1
                 raise OSError(SECRET)
             self.sessions.pop("new")
-            value = {"closed": True}
+            value = {"sessionId": "new", "status": "closed", "headless": True}
         else:
             raise AssertionError(f"Unexpected CLI operation {args}")
         output = json.dumps({"ok": True, "value": value, "logs": [SECRET]}).encode()
@@ -182,8 +185,9 @@ class ExportTests(ProjectFixture):
         self.assertNotEqual(*self.cli.copies)
         self.assertNotIn(SECRET, self.cli.script)
         self.assertNotIn(str(self.root), self.cli.script)
-        actions = ["waitForReady", "getAllSchematicsInfo", "openDocument", "activateDocument",
-                   "waitForDocumentReady", "waitForAllDocsConsistent", "getNetlistFile('snapshot', 'JLCEDA')"]
+        actions = ["getCurrentProjectInfo", "waitForReady", "getAllSchematicsInfo", "openDocument",
+                   "waitForDocumentReady", "activateDocument", "waitForAllDocsConsistent",
+                   "getNetlistFile('snapshot', 'JLCEDA')"]
         positions = [self.cli.script.index(action) for action in actions]
         self.assertEqual(positions, sorted(positions))
 
@@ -212,6 +216,53 @@ class ExportTests(ProjectFixture):
         self.error("EDA_TIMEOUT", self.exporter.export, self.entry)
         self.assert_clean()
 
+    def test_mode_change_while_opening_never_invokes(self):
+        self.cli.mode_after_open = "ONLINE"
+        self.error("EDA_MODE", self.exporter.export, self.entry)
+        self.assertIsNone(self.cli.script)
+        self.assert_clean()
+
+    def test_only_retry_before_project_attachment_and_reuse_owned_window(self):
+        missing = {"exported": False, "reason": "missing"}
+        replies = iter([missing, missing, payload()])
+        self.cli.invoke = lambda _: next(replies)
+        self.assertEqual(self.exporter.export(self.entry), NETLIST)
+        self.assertEqual(len(self.cli.copies), 1)
+        calls = [args for args in self.cli.calls if args[0] == "invoke"]
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(args[1:3] == ["--session", "new"] for args in calls))
+        self.assertEqual(sum(args[:2] == ["session", "close"] for args in self.cli.calls), 1)
+        self.assert_clean()
+
+    def test_retries_bounded_and_never_replay_a_possible_export(self):
+        for result, count, code in (
+            ({"exported": False, "reason": "missing"}, 4, "EDA_READY"),
+            ({"exported": False, "reason": "api"}, 1, "EDA_EXPORT"),
+            ({"exported": False, "reason": "ready"}, 1, "EDA_READY"),
+            ({"exported": True, "reason": "missing"}, 1, "ENET_FORMAT"),
+            ({"reason": "missing"}, 1, "EDA_READY"),
+        ):
+            with self.subTest(reason=result):
+                self.cli.calls.clear()
+                self.cli.invoke = lambda _: result
+                self.error(code, self.exporter.export, self.entry)
+                self.assertEqual(sum(args[0] == "invoke" for args in self.cli.calls), count)
+                self.assertEqual(sum(args[0] == "open" for args in self.cli.calls), 1)
+                self.assert_clean()
+
+    def test_temporary_space_cannot_be_inside_the_project(self):
+        with patch.object(tempfile, "gettempdir", return_value=str(self.root / "panel")):
+            self.error("PROJECT_BOUNDARY", self.exporter.export, self.entry)
+        self.assertFalse(self.cli.copies)
+
+    def test_keyboard_interrupt_also_cleans_up(self):
+        def stop(_):
+            raise KeyboardInterrupt
+        self.cli.invoke = stop
+        with self.assertRaises(KeyboardInterrupt):
+            self.exporter.export(self.entry)
+        self.assert_clean()
+
     def test_retries_failed_close_and_reports_persistent_failure(self):
         self.cli.close_errors = 1
         self.assertEqual(self.exporter.export(self.entry), NETLIST)
@@ -232,6 +283,8 @@ class ExportTests(ProjectFixture):
     def test_reject_bad_envelope_and_api_failures_and_clean_up(self):
         cases = [({"exported": False, "reason": r}, code) for r, code in (
             ("mode", "EDA_MODE"), ("focus", "EDA_FOCUS"), ("ready", "EDA_READY"),
+            ("project", "EDA_READY"), ("missing", "EDA_READY"),
+            ("page", "EDA_READY"), ("activate", "EDA_READY"),
             ("schematic", "EDA_SCHEMATIC"), ("size", "ENET_SIZE"), (SECRET, "EDA_EXPORT"))]
         cases += [(None, "EDA_PROTOCOL"), ({}, "EDA_EXPORT"), ({"exported": 1}, "EDA_EXPORT")]
         for result, code in cases:
@@ -253,7 +306,10 @@ class ExportTests(ProjectFixture):
         invalid = subprocess.CompletedProcess([], 0, SECRET.encode())
         failed = subprocess.CompletedProcess([], 2, SECRET.encode())
         other = subprocess.CompletedProcess([], 0, b'{"ok":true,"ok":true,"value":{}}')
+        expired = json.dumps({"ok": False, "error": {"code": "REQUEST_TIMEOUT", "message": SECRET}}).encode()
         for result, code in ((invalid, "EDA_PROTOCOL"), (other, "EDA_PROTOCOL"), (failed, "EDA_COMMAND"),
+                             (subprocess.CompletedProcess([], 0, expired), "EDA_TIMEOUT"),
+                             (subprocess.CompletedProcess([], 1, expired), "EDA_TIMEOUT"),
                              (OSError(SECRET), "EDA_START"), (subprocess.TimeoutExpired(SECRET, 90), "EDA_TIMEOUT")):
             def broken(command, **kwargs):
                 if command[1] != "invoke":
@@ -264,3 +320,11 @@ class ExportTests(ProjectFixture):
             with patch.object(exporter.subprocess, "run", broken):
                 self.error(code, self.exporter.export, self.entry)
                 self.assert_clean()
+
+    def test_invalid_configuration_or_header_never_reaches_open(self):
+        for timeout in (-1, 0, float("nan"), float("inf"), 86401):
+            self.error("EDA_START", EdaExporter("test", timeout).identity)
+        for header in (b"", b"Another program", f"JLCEDA Pro {VERSION} {SECRET}".encode()):
+            with patch.object(exporter.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, header)):
+                self.error("EDA_PROTOCOL", self.exporter.identity)
+        self.assertFalse(self.cli.copies)

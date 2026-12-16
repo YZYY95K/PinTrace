@@ -52,8 +52,9 @@ def _checked_stat(path: Path) -> os.stat_result:
 def _manifest(project: Path) -> dict[Path, os.stat_result]:
     """Check the boundary and size before reading or copying any file contents."""
     root = project.parent
-    if (project.suffix.lower() != ".eprj3" or root == root.parent or root == Path.home()
-            or root.drive.startswith("\\\\")):
+    location = Path(os.path.abspath(root))
+    if (project.suffix.lower() != ".eprj3" or location == location.parent or location == Path.home()
+            or root.drive.startswith("\\\\") or root.name == ".."):
         raise _boundary()
     for ancestor in reversed(project.parents):
         _checked_stat(ancestor)
@@ -66,6 +67,8 @@ def _manifest(project: Path) -> dict[Path, os.stat_result]:
     has_page = False
     while pending:
         folder = pending.pop()
+        if not stat.S_ISDIR(_checked_stat(folder).st_mode):
+            raise _changed()
         with os.scandir(folder) as entries:
             for child in entries:
                 file = Path(child.path)
@@ -154,9 +157,21 @@ const local = () => env.isClient() === true && env.isJLCEDAProEdition() === true
 const fail = reason => ({ exported: false, reason });
 try {
     if (!local()) return fail("mode");
-    const project = await eda.dmt_Project.getCurrentProjectInfo();
-    if (!project?.uuid || await eda.dmt_Project.waitForReady(project.uuid, waitMs) !== true)
-        return fail("ready");
+    const initial = await eda.dmt_Project.getCurrentProjectInfo();
+    // The hidden editor may exist before its project tree is attached.
+    let project;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (!local()) return fail("mode");
+        const ready = await eda.dmt_Project.waitForReady(undefined, waitMs);
+        const active = await eda.dmt_Project.getCurrentProjectInfo();
+        if (initial?.uuid && active?.uuid !== initial.uuid) return fail("focus");
+        if (ready === true && active?.uuid) {
+            project = active;
+            break;
+        }
+    }
+    if (!project && initial?.uuid) return fail("project");
+    if (!project?.uuid) return fail("missing");
     const sheets = await eda.dmt_Schematic.getAllSchematicsInfo();
     if (!Array.isArray(sheets) || sheets.length !== 1) return fail("schematic");
     const sheet = sheets[0];
@@ -174,8 +189,8 @@ try {
         if (!page?.uuid || page.parentSchematicUuid !== sheet.uuid) return fail("schematic");
         pageId = page.uuid;
         tab = await editor.openDocument(pageId);
-        if (!tab || await editor.activateDocument(tab) !== true ||
-            await editor.waitForDocumentReady(tab, waitMs) !== true) return fail("ready");
+        if (!tab || await editor.waitForDocumentReady(tab, waitMs) !== true) return fail("page");
+        if (await editor.activateDocument(tab) !== true) return fail("activate");
         if (!await same()) return fail("focus");
     }
     const state = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: waitMs });
@@ -213,6 +228,10 @@ def _netlist(value: dict) -> bytes:
     if value.get("exported") is not True:
         errors = {
             "mode": ("EDA_MODE", "仅支持本地全离线或半离线的嘉立创 EDA 专业版。"),
+            "project": ("EDA_READY", "工程尚未就绪。请确认入口文件有效。"),
+            "missing": ("EDA_READY", "隐藏编辑器未加载工程。请检查临时目录和工程入口。"),
+            "page": ("EDA_READY", "图页尚未就绪。请确认快照完整。"),
+            "activate": ("EDA_READY", "无法激活原理图图页。"),
             "ready": ("EDA_READY", "工程、图页或画布未就绪。请检查工程完整性或稍后重试。"),
             "focus": ("EDA_FOCUS", "导出期间活动工程或图页不一致，已丢弃结果。"),
             "schematic": ("EDA_SCHEMATIC", "需要一份可明确定位且至少含一张图页的原理图。"),
@@ -243,6 +262,16 @@ def _netlist(value: dict) -> bytes:
 
 def _protocol_error() -> ExportError:
     return ExportError("EDA_PROTOCOL", "无法确认客户端返回值。请核对专业版 CLI 版本与桥接状态。")
+
+
+def _timeout() -> ExportError:
+    return ExportError("EDA_TIMEOUT", "客户端命令超时。请检查客户端状态。")
+
+
+def _is_timeout(response) -> bool:
+    return (isinstance(response, dict) and response.get("ok") is False
+            and isinstance(response.get("error"), dict)
+            and response["error"].get("code") == "REQUEST_TIMEOUT")
 
 
 def _session_id(value: dict) -> str:
@@ -278,10 +307,15 @@ class EdaExporter:
                 shell=False, check=False,
             )
         except subprocess.TimeoutExpired:
-            raise ExportError("EDA_TIMEOUT", "客户端命令超时。请检查客户端状态。") from None
+            raise _timeout() from None
         except (OSError, ValueError, TypeError, OverflowError):
             raise ExportError("EDA_START", "无法运行客户端命令。请核对专业版程序路径和超时设置。") from None
         if result.returncode:
+            try:
+                if _is_timeout(json.loads(result.stdout)):
+                    raise _timeout()
+            except (ValueError, RecursionError):
+                pass
             raise ExportError("EDA_COMMAND", "客户端命令失败。请检查专业版运行状态及 CLI 支持。")
         return result.stdout
 
@@ -291,6 +325,8 @@ class EdaExporter:
                                   parse_constant=_reject_nonfinite)
         except (ValueError, RecursionError):
             raise _protocol_error() from None
+        if _is_timeout(response):
+            raise _timeout()
         if not isinstance(response, dict) or response.get("ok") is not True:
             raise _protocol_error()
         value = response.get("value")
@@ -318,16 +354,21 @@ class EdaExporter:
         return self._identity
 
     def _close(self, sid: str, project: Path) -> None:
-        try:
-            self._request("session", "close", "--session", sid, "--destroy")
-        except ExportError:
+        for _ in range(2):
+            try:
+                value = self._request("session", "close", "--session", sid, "--destroy")
+                if (isinstance(value, dict) and value.get("status") == "closed"
+                        and value.get("headless") is True and _session_id(value) == sid):
+                    return
+            except ExportError:
+                pass
             # The close may already have succeeded. Recheck ownership before retrying.
-            for item in self._request("session", "list"):
-                if _session_id(item) == sid:
-                    if item.get("origin") != "cli" or not _is_copy(item, project):
-                        raise _protocol_error()
-                    self._request("session", "close", "--session", sid, "--destroy")
-                    break
+            item = next((s for s in self._request("session", "list") if _session_id(s) == sid), None)
+            if item is None or item.get("status") == "closed":
+                return
+            if item.get("origin") != "cli" or not _is_copy(item, project):
+                raise _protocol_error()
+        raise _protocol_error()
 
     @contextmanager
     def _session(self, project: Path):
@@ -355,15 +396,25 @@ class EdaExporter:
             except ExportError:
                 raise ExportError("EDA_CLEANUP", "无法确认隐藏编辑器已关闭。请检查客户端状态。") from None
 
-    def _read_copy(self, project: Path) -> bytes:
+    def _check_mode(self) -> None:
         if self._request("mode", "query").get("mode") not in ("OFFLINE", "HALF_OFFLINE"):
             raise ExportError("EDA_MODE", "仅支持全离线或半离线模式。未更改客户端设置。")
+
+    def _read_copy(self, project: Path) -> bytes:
+        self._check_mode()
         with self._session(project) as sid:
+            self._check_mode()
             budget = max(1, int(self.timeout * 1000) - 1000)
             params = {"maxBytes": _MAX_NETLIST, "waitMs": min(15_000, budget)}
-            value = self._request("invoke", "--session", sid, "--code-file", "-",
-                                  "--args", json.dumps(params), "--timeout", str(budget),
-                                  script=_EXPORT_JS)
+            # With a newly attached renderer, waitForReady can return false
+            # immediately while no project is selected. Re-enter only this
+            # pre-export state. No API that builds a netlist has run yet.
+            for _ in range(4):
+                value = self._request("invoke", "--session", sid, "--code-file", "-",
+                                      "--args", json.dumps(params), "--timeout", str(budget),
+                                      script=_EXPORT_JS)
+                if value.get("exported") is not False or value.get("reason") != "missing":
+                    break
             return _netlist(value)
 
     def export(self, project: Path) -> bytes:
@@ -377,7 +428,7 @@ class EdaExporter:
                 raise _boundary()
             with tempfile.TemporaryDirectory(prefix="pintrace-", dir=temp) as scratch:
                 copy = Path(scratch) / project.parent.name
-                if _snapshot(project, copy) != before:
+                if _snapshot(project, copy) != before or project_digest(copy / project.name) != before:
                     raise _changed()
                 try:
                     return self._read_copy(copy / project.name)
