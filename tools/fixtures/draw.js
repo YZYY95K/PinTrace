@@ -176,6 +176,33 @@ async function route(left, right) {
     }
 }
 
+async function revise({ remove, move, left, right }) {
+    await consistent();
+    const { positions } = await readParts();
+    for (const [ref, [, x, y]] of Object.entries(layout)) {
+        need(positions[ref]?.[0] === x && positions[ref]?.[1] === y, "seed-geometry");
+    }
+    const oldWires = await wires.getAll();
+    need(oldWires.length === 5 && oldWires.map(w => w.getState_Net()).sort().join("/") ===
+        "AUX_RET/AUX_SENSE/DST/GND/SRC", "seed-nets");
+    need(remove.every(ref => ["JP1", "JP2", "R4"].includes(ref)), "allowed-parts");
+    checkMode();
+    // Re-route on the owned copy so the CAD engine computes real junctions after moves.
+    need(await wires.delete(oldWires.map(w => w.getState_PrimitiveId())), "remove-wires");
+    for (const part of await components.getAll("part", false)) {
+        const ref = part.getState_Designator();
+        const id = part.getState_PrimitiveId();
+        if (remove.includes(ref)) {
+            need(await components.delete(id), "remove-part");
+        } else if (Object.hasOwn(move, ref)) {
+            const x = move[ref];
+            need(Number.isInteger(x) && x >= 150 && x <= 740, "position");
+            need(await components.modify(id, { x }), "relocate");
+        }
+    }
+    await route(left, right);
+}
+
 async function consistent() {
     const stable = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 15000 });
     need(stable?.ok, "consistent");
@@ -221,12 +248,15 @@ async function capture({ current, sheet, page }) {
 
 checkMode();
 need(/^pintrace-lab-[a-f0-9]{12}$/.test(name), "fixture-name");
-need(["seed", "verify"].includes(action), "action");
+need(["seed", "verify", "revise"].includes(action), "action");
 if (action === "seed") await createProject();
 const context = await openPage();
 if (action === "seed") {
     await place();
     await route("SRC", "DST");
+    await save(context.current.uuid);
+} else if (action === "revise") {
+    await revise(__CLI__.args.plan);
     await save(context.current.uuid);
 }
 return await capture(context);
