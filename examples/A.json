@@ -1,0 +1,64 @@
+{
+  "title": "A　八次改版中的首次断开",
+  "schema": "pintrace/1",
+  "source": "J1.1",
+  "target": "J2.1",
+  "identity": "strict",
+  "empty_net": "unknown",
+  "bridges": [
+    {
+      "ref": "JP1",
+      "pins": [
+        "1",
+        "2"
+      ],
+      "part": "C21189"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "A01",
+      "enet": "inputs/A01.enet",
+      "note": "只装 JP1，保留辅助回路。"
+    },
+    {
+      "id": "A02",
+      "enet": "inputs/A02.enet",
+      "note": "将 JP1 向左移动。"
+    },
+    {
+      "id": "A03",
+      "enet": "inputs/A03.enet",
+      "note": "把 SRC 改名为 SOURCE_A。"
+    },
+    {
+      "id": "A04",
+      "enet": "inputs/A04.enet",
+      "note": "移除辅助回路 R4。"
+    },
+    {
+      "id": "A05",
+      "enet": "inputs/A05.enet",
+      "note": "将 R3 向右移动，把 DST 改名为 SINK_B。"
+    },
+    {
+      "id": "A06",
+      "enet": "inputs/A06.enet",
+      "note": "移除 JP1，保留两侧的下拉电阻。"
+    },
+    {
+      "id": "A07",
+      "enet": "inputs/A07.enet",
+      "note": "将 J2 向左移动，把 SOURCE_A 改名为 INPUT。"
+    },
+    {
+      "id": "A08",
+      "enet": "inputs/A08.enet",
+      "note": "将 R1 向右移动。"
+    }
+  ],
+  "replay": {
+    "from": "A01",
+    "to": "A06"
+  }
+}

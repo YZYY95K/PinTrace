@@ -1,0 +1,59 @@
+{
+  "title": "C　恢复之后有一版网表缺失",
+  "schema": "pintrace/1",
+  "source": "J1.1",
+  "target": "J2.1",
+  "identity": "strict",
+  "empty_net": "unknown",
+  "bridges": [
+    {
+      "ref": "JP1",
+      "pins": [
+        "1",
+        "2"
+      ],
+      "part": "C21189"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "C01",
+      "enet": "inputs/A01.enet",
+      "note": "起始版本。"
+    },
+    {
+      "id": "C02",
+      "enet": "inputs/A06.enet",
+      "note": "移除 JP1。"
+    },
+    {
+      "id": "C03",
+      "enet": "inputs/A07.enet",
+      "note": "移动 J2 并修改网名。"
+    },
+    {
+      "id": "C04",
+      "enet": "inputs/A04.enet",
+      "note": "恢复到先前保留跳线的版本。"
+    },
+    {
+      "id": "C05",
+      "enet": "inputs/intentionally_missing.enet",
+      "note": "本版故意不提供网表。"
+    },
+    {
+      "id": "C06",
+      "enet": "inputs/A08.enet",
+      "note": "资料恢复，检查当前状态。"
+    },
+    {
+      "id": "C07",
+      "enet": "inputs/A05.enet",
+      "note": "重新接回 JP1。"
+    }
+  ],
+  "replay": {
+    "from": "C04",
+    "to": "C06"
+  }
+}

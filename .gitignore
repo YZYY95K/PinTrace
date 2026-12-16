@@ -5,6 +5,20 @@ pintrace-out/
 *.eprj3
 *.eprj
 *.enet
+# Only the independently checked, de-identified demo set.
+!/examples/inputs/A01.enet
+!/examples/inputs/A02.enet
+!/examples/inputs/A03.enet
+!/examples/inputs/A04.enet
+!/examples/inputs/A05.enet
+!/examples/inputs/A06.enet
+!/examples/inputs/A07.enet
+!/examples/inputs/A08.enet
+!/examples/inputs/B11.enet
+!/examples/inputs/B10.enet
+!/examples/inputs/B01.enet
+!/examples/inputs/B00.enet
+!/examples/inputs/B00_control.enet
 *.epcb2
 *.esch2
 *.elibz

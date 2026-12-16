@@ -1,0 +1,149 @@
+{
+  "components": {
+    "sample-01": {
+      "pinInfoMap": {
+        "1": {
+          "net": "SRC",
+          "number": "1"
+        },
+        "2": {
+          "net": "GND",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "J1",
+        "Manufacturer Part": "B-2100S02P-A110",
+        "Supplier Part": "C124375",
+        "Unique ID": "sample-01"
+      }
+    },
+    "sample-02": {
+      "pinInfoMap": {
+        "1": {
+          "net": "DST",
+          "number": "1"
+        },
+        "2": {
+          "net": "GND",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "J2",
+        "Manufacturer Part": "B-2100S02P-A110",
+        "Supplier Part": "C124375",
+        "Unique ID": "sample-02"
+      }
+    },
+    "sample-03": {
+      "pinInfoMap": {
+        "1": {
+          "net": "AUX_SENSE",
+          "number": "1"
+        },
+        "2": {
+          "net": "AUX_RET",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "J3",
+        "Manufacturer Part": "B-2100S02P-A110",
+        "Supplier Part": "C124375",
+        "Unique ID": "sample-03"
+      }
+    },
+    "sample-04": {
+      "pinInfoMap": {
+        "1": {
+          "net": "SRC",
+          "number": "1"
+        },
+        "2": {
+          "net": "DST",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "JP1",
+        "Manufacturer Part": "0603WAF0000T5E",
+        "Supplier Part": "C21189",
+        "Unique ID": "sample-04"
+      }
+    },
+    "sample-06": {
+      "pinInfoMap": {
+        "1": {
+          "net": "GND",
+          "number": "1"
+        },
+        "2": {
+          "net": "SRC",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "R1",
+        "Manufacturer Part": "0603WAF1002T5E",
+        "Supplier Part": "C25804",
+        "Unique ID": "sample-06"
+      }
+    },
+    "sample-07": {
+      "pinInfoMap": {
+        "1": {
+          "net": "GND",
+          "number": "1"
+        },
+        "2": {
+          "net": "DST",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "R2",
+        "Manufacturer Part": "0603WAF1002T5E",
+        "Supplier Part": "C25804",
+        "Unique ID": "sample-07"
+      }
+    },
+    "sample-08": {
+      "pinInfoMap": {
+        "1": {
+          "net": "AUX_RET",
+          "number": "1"
+        },
+        "2": {
+          "net": "AUX_SENSE",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "R3",
+        "Manufacturer Part": "0603WAF1001T5E",
+        "Supplier Part": "C21190",
+        "Unique ID": "sample-08"
+      }
+    },
+    "sample-09": {
+      "pinInfoMap": {
+        "1": {
+          "net": "AUX_RET",
+          "number": "1"
+        },
+        "2": {
+          "net": "AUX_SENSE",
+          "number": "2"
+        }
+      },
+      "props": {
+        "Designator": "R4",
+        "Manufacturer Part": "0603WAF1002T5E",
+        "Supplier Part": "C25804",
+        "Unique ID": "sample-09"
+      }
+    }
+  },
+  "version": "2.0.0"
+}
