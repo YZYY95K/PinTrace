@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="pintrace-showcase/1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-{{SHA}}'; base-uri 'none'; form-action 'none'">
+<title>PinTrace · 哪个改动切断了连接？</title>
+<style>
+:root{--ink:#122c3a;--muted:#4b6573;--rule:#d7e1df;--pass:#026955;--fail:#b34125;--unknown:#865711;--warm:#fff0e9;--mono:"Cascadia Mono",Consolas,monospace;--paper:#fff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#f5f8f7;font:15px/1.62 system-ui,"Microsoft YaHei",sans-serif}
+h1,h2,h3,p,ul{margin:0}button,a{font:inherit;color:inherit;text-underline-offset:4px}
+button{cursor:pointer;background:none;border:0;padding:0}a:hover{color:var(--pass)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #1878a3;outline-offset:4px}
+code,.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.frame{width:min(1260px,100%);padding:0 32px;margin:auto}
+header{height:74px;border-bottom:1px solid var(--rule);gap:14px;display:flex;align-items:center}
+strong.word{letter-spacing:-.04em;font-size:23px;font-weight:780}
+.mark{color:var(--pass);width:32px;height:32px}
+header span,.strap,small,.muted{color:var(--muted);font-size:13px}
+header span{border-left:1px solid #ccd7d6;padding-left:16px}
+header a{margin-left:auto;font-weight:650;font-size:14px}
+h1{font-size:clamp(29px,3.4vw,47px);letter-spacing:-.048em;line-height:1.26;margin:30px 0 10px}
+.intro{color:var(--muted);max-width:780px;font-size:16px}
+nav{margin:18px 0 20px;display:flex;gap:26px;border-bottom:1px solid #cbdad7}
+nav button{font-weight:610;padding:13px 1px 11px;box-shadow:0 1px transparent;color:var(--muted)}
+nav button[aria-pressed=true]{color:var(--pass);box-shadow:0 3px var(--pass)}
+nav b{margin-right:9px;font:bold 14px var(--mono)}
+main{display:grid;grid-template-columns:minmax(0,1.66fr) minmax(345px,1fr);background:white;border:1px solid #cfdedb;border-radius:13px;overflow:hidden;box-shadow:0 6px 16px rgba(16,56,48,.028)}
+main>section{min-width:0}
+.drawing{border-right:1px solid var(--rule);display:flex;flex-direction:column;position:relative}
+.bar,.under,.paneltop,.row,.buttons,.actions,.control,.full,.metrics{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.bar{padding:13px 22px;border-bottom:1px solid var(--rule);font-weight:650;font-size:14px;flex-wrap:wrap}
+.bar button{color:var(--muted);font-size:13px}.bar button:hover{text-decoration:underline}
+#photo{display:flex;align-items:center;justify-content:center;flex:1;background-color:#fff;min-height:300px}
+#photo img{width:100%;max-height:470px;object-fit:contain;display:block}
+#photo:enabled{cursor:zoom-in}
+.under{background:#f9fbfb;border-top:1px solid var(--rule);font-size:13px;color:var(--muted);padding:12px 22px}
+.panel{padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+h2{font-size:22px;letter-spacing:-.02em;line-height:1.4}
+p#guide{font-size:14px;color:var(--muted)}
+.row{border-bottom:1px solid #e4eae9;padding:9px 0;font-size:14px;cursor:pointer}
+.row code{font-weight:650;margin-right:9px}
+.row input{appearance:none;border-radius:15px;width:38px;height:22px;margin:0;background:#929f9f;transition:background .12s;cursor:pointer;flex:none}
+.row input:before{content:"";width:16px;height:16px;margin:3px;display:block;border-radius:50%;background:white;box-shadow:0 1px 4px #0002}
+.row input:checked{background:var(--pass)}
+.row input:checked:before{transform:translateX(16px)}
+.row.held{color:#687c86;cursor:default}.row.held input{opacity:.52;cursor:not-allowed}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.steps button{min-height:51px;line-height:1.28;font:600 15px var(--mono);background:#f5f8f7;border-radius:7px;border:1px solid var(--rule);color:var(--tone)}
+.steps button[aria-pressed=true]{border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone);background:var(--tint)}
+.steps small{display:block;font:12px/1.5 system-ui;color:inherit}
+.pass{--tone:var(--pass);--tint:#eaf7f1}.fail{--tone:var(--fail);--tint:var(--warm)}.unknown{--tone:var(--unknown);--tint:#fff4dc}
+#proof{background:var(--tint);border-radius:9px;border-left:4px solid var(--tone);padding:15px 16px}
+#verdict{color:var(--tone);font-size:19px;font-weight:730}
+#path{font:600 13px/1.7 var(--mono);margin:8px 0;overflow-wrap:anywhere}
+#why,#note{font-size:14px}
+#note{color:var(--muted)}
+#tabs a,.primary{background:var(--ink);color:white;text-decoration:none;border-radius:7px;padding:10px 15px;font-weight:650;font-size:14px}
+.primary:hover{background:var(--pass);color:white}
+.actions{margin-top:auto;justify-content:flex-start;align-items:center;flex-wrap:wrap;font-size:13px}
+.actions button,.quiet{text-decoration:underline;text-underline-offset:4px}
+.full{align-items:flex-start;gap:36px;padding:31px 0}
+.full>div{flex:1}.full h2{font-size:21px;margin:0 0 7px}
+.full p{font-size:14px;color:var(--muted)}.full>div+div{padding-left:28px;border-left:1px solid var(--rule)}
+.metrics{gap:9px;align-items:flex-start;margin-top:13px}.metrics b{display:block;font:600 19px/1.24 var(--mono)}
+.metrics small{font-size:12px}.list{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;margin-top:10px;font-size:14px}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--rule);padding:16px 0 30px}
+dialog{width:min(96vw,1480px);height:auto;max-height:94vh;border:0;padding:0;border-radius:10px;color:var(--ink)}
+dialog::backdrop{background:#0b2432b8}dialog .bar{position:sticky;top:0;background:white}dialog img{width:100%;display:block}
+#missing{padding:38px;max-width:390px;color:var(--muted);text-align:center;font-size:17px}
+#missing b{display:block;color:var(--unknown);font-size:22px;margin-bottom:6px}
+@media(max-width:880px){.frame{padding:0 20px}main{grid-template-columns:1fr}.drawing{border:0;border-bottom:1px solid var(--rule)}#photo img{max-height:360px}.full{gap:20px;flex-wrap:wrap}.full>div{min-width:210px}nav{gap:20px}}
+@media(max-width:610px){.frame{padding:0 13px}header{height:58px;gap:8px}header span{display:none}h1{margin-top:20px;font-size:29px}.intro{font-size:14px}nav{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:12px 0 17px}nav button{text-align:left;font-size:14px;padding:8px 2px}nav b{margin-right:6px}.bar,.under{padding:10px 14px}.under{flex-wrap:wrap;gap:3px}.panel{padding:16px;gap:12px}#photo{min-height:160px}.full{display:grid;grid-template-columns:1fr}.full>div+div{border-left:0;border-top:1px solid var(--rule);padding:18px 0 0}dialog img{width:960px}.word{font-size:20px!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="frame">
+<header>
+<svg class="mark" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true">
+<path d="M4 28V9h10l6 6h11M4 22h10l6-7M20 15v12h10"/><g fill="white"><circle cx="4" cy="28" r="3"/><circle cx="31" cy="15" r="3"/><circle cx="30" cy="27" r="3"/></g></svg>
+<strong class="word">PinTrace</strong><span>嘉立创 EDA 专业版　/　原理图改版复核</span><a href="#reports">全部报告 ↓</a>
+</header>
+<h1>哪个改动切断了连接？</h1>
+<p class="intro">从 J1 的 1 脚追到 J2 的 1 脚。对照 13 张实际工程图，检查并联跳线、网名变化和资料缺失怎样影响结论。</p>
+<noscript><p>打开下方的 HTML 报告，即使没有脚本也能阅读逐版结论与路径。</p></noscript>
+<div id="interactive" hidden>
+<nav aria-label="选择案例">
+<button data-mode="B" aria-pressed="true"><b>B</b>并联跳线</button>
+<button data-mode="A" aria-pressed="false"><b>A</b>八版定位</button>
+<button data-mode="C" aria-pressed="false"><b>C</b>断开与恢复</button>
+<button data-mode="D" aria-pressed="false"><b>D</b>缺口后的判断</button>
+</nav>
+<main>
+<section class="drawing" aria-label="嘉立创 EDA 导出的原理图">
+<div class="bar"><span id="caption"></span><button id="big">放大原图 ↗</button></div>
+<button id="photo" aria-label="放大当前原理图"><img id="scheme" alt=""><span id="missing" hidden><b>本版没有网表</b>此处特意留空。前后两个版本不足以复原这一版的接线。</span></button>
+<div class="under"><span id="details"></span><span>工程图来自专业版 4.1.128</span></div>
+</section>
+<section class="panel" aria-label="选取条件和查看连通证据">
+<div class="paneltop"><h2 id="name"></h2><button class="quiet" id="reset">重置</button></div>
+<p id="guide"></p>
+<div id="switches">
+<label class="row"><span><code>JP1</code>保留上方跳线</span><input type="checkbox" id="jp1"></label>
+<label class="row"><span><code>JP2</code>保留下方跳线</span><input type="checkbox" id="jp2"></label>
+<label class="row"><span><code>JP2</code>允许跨接 1、2 脚</span><input type="checkbox" id="policy" checked></label>
+<label class="row" id="r4Row"><span><code>R4</code>双跳线拆除时保留辅助电阻</span><input type="checkbox" id="r4" checked></label>
+</div>
+<div id="steps" class="steps" hidden></div>
+<p id="note"></p>
+<div id="proof" aria-live="polite" aria-atomic="true">
+<div id="verdict"></div>
+<div id="path"></div>
+<p id="why"></p>
+</div>
+<div class="actions"><a class="primary" id="report" href="B/report.html">查看逐跳反证 →</a>
+<a id="record" href="B/report.json">JSON 记录</a></div>
+</section>
+</main>
+</div>
+<div class="full" id="reports">
+<div><h2>查看完整证据</h2><p>报告以本地脱敏网表重算，包含逐跳路径和逐项撤回结果。</p>
+<div class="list"><a href="A/report.html">A　八版定位</a><a href="B/report.html">B　双跳线反证</a><a href="C/report.html">C　断开与恢复</a><a href="D/report.html">D　未知区间</a><a href="B-one/report.html">B　只许可 JP1</a></div>
+</div>
+<div><h2>八个完整工程的实测</h2><p>Windows 11 本机用 CLI 逐版导出，随后复查同一批目录。下列时间含分析和客户端调用，不含网页写入。</p>
+<div id="times" class="metrics"></div></div>
+<div><h2>使用范围</h2><p>开关切换已有工程记录。每个桥接都需要明确许可，普通电阻不自动短接。反证只覆盖选定版本和分组，不能说明硬件一定正常，也不保证找出唯一原因。</p></div>
+</div>
+<footer>PinTrace　·　电路改版回归定位与最小失效改动分析工具　·　离线演示，无需联网。开发和测试有 AI 辅助。</footer>
+</div>
+<dialog id="zoom" aria-labelledby="largeLabel"><div class="bar"><span id="largeLabel"></span><button id="close">关闭</button></div><img id="large" alt=""></dialog>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const data = JSON.parse(el("data").textContent);
+const sections = {
+  A:["找出第一处断开","比较 A05 和 A06。两版都通过了严格 DRC，其中只有一版能从 J1.1 到达 J2.1。",5],
+  B:["撤回哪一项能恢复？","初始状态只拆下两只跳线。试着恢复任意一只，或改变 JP2 的桥接许可。",0],
+  C:["恢复之后又缺了一版","C04 和 C07 均能确认恢复。C05 的网表缺失，无法确定下一次断开发生在哪一版。",4],
+  D:["首次观察与确认转折","D03 是第一次看到断开。D02 未知，首次能相邻确认的断开要到 D05。",2]
+};
+const words = {pass:"连通",fail:"断开",unknown:"未知"};
+let mode="B", selected=0;
+function show(key, val) { el(key).textContent=val; }
+function textNode(tag, value) {
+  const n = document.createElement(tag);
+  n.textContent = value;
+  return n;
+}
+function stateOfBoard() {
+  if(mode!=="B") return [mode,data.cases[mode][selected]];
+  const group=el("policy").checked?"B":"B-one";
+  let key="B"+Number(el("jp1").checked)+Number(el("jp2").checked);
+  el("r4").disabled=key!=="B00";
+  el("r4Row").classList.toggle("held",el("r4").disabled);
+  if(el("r4").disabled) el("r4").checked=true;
+  if(key==="B00" && el("r4").checked) key="B00_control";
+  return [group, data.lab[group][key]];
+}
+function describe(group, row) {
+  if(row.state==="unknown") return "没有足够证据，不能把这一版记为通过或失败。";
+  if(mode==="B"){
+    if(group==="B-one"&&row.id==="B01")return "JP2 仍在图上，但许可只覆盖 JP1，工具不会自动跨过 JP2。";
+    if(row.id==="B11")return "图上有两条支路。当前展示找到的一条许可路径。试着单独拆下 JP1。";
+    if(row.id==="B00_control")return "保留 R4 仍然断开。恢复上方或下方任一受许可的跳线，即可重建通路。";
+    if(row.id==="B00")return "去掉辅助电阻不改变结论。试着只恢复 R4，观察同一对端点。";
+    return "恢复的跳线单独提供完整路径。这条路径可以和另一份真实对照工程逐脚核对。";
+  }
+  if(row.id==="A06")return "JP1 消失。R1、R2 都是普通电阻，即使两者另一端共地，也不按导线处理。";
+  if(row.id==="D03"||row.id==="C06")return "上一版缺失，只能确认当前已经断开，无法判断断开的起始版本。";
+  if(row.id==="D05")return "上一版明确通过。这是本序列首次能相邻确认的断开。";
+  if(row.change && row.change.renamed.length && row.change.equivalent)
+    return "网络名称变化，原有引脚分区保持一致。";
+  if(row.change && row.change.equivalent)return "对照原理图看位置变化。工具确认引脚分区没有改变。";
+  return row.reason;
+}
+function switchCase(next){
+  mode=next;
+  const lab=mode==="B";
+  selected=sections[mode][2];
+  for(const b of document.querySelectorAll("nav button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+  show("name",sections[mode][0]); show("guide",sections[mode][1]);
+  el("switches").hidden=!lab; el("steps").hidden=lab;
+  el("steps").replaceChildren();
+  if(lab) {
+    el("jp1").checked=false; el("jp2").checked=false; el("policy").checked=true; el("r4").checked=true;
+  } else {
+    data.cases[mode].forEach((row,index)=>{
+      const button=textNode("button",row.id);
+      button.className=row.state; button.append(textNode("small",words[row.state]));
+      button.onclick=()=>{ selected=index; refresh(); };
+      el("steps").append(button);
+    });
+  }
+  refresh();
+}
+function refresh(){
+  const [group,row]=stateOfBoard();
+  const drawing=row.drawing, path=row.path;
+  for(const [i,b] of [...el("steps").children].entries()) b.setAttribute("aria-pressed",String(i===selected));
+  show("caption",(row.id==="B00_control"?"双删对照":row.id)+"　/　"+(drawing?"原理图 "+drawing:"资料缺口"));
+  el("big").hidden=!drawing; el("photo").disabled=!drawing;
+  el("missing").hidden=!!drawing; el("scheme").hidden=!drawing;
+  if(drawing) {
+    el("scheme").alt=drawing+"　"+row.note;
+    el("scheme").src=data.photos[drawing];
+    const s=row.stats;
+    show("details",s.components+" 个器件　"+s.pins+" 个引脚　"+s.bridges+" 处许可跨接");
+  } else {
+    el("scheme").removeAttribute("src"); show("details","未读取任何器件");
+  }
+  show("note",mode==="B"?row.note:row.event+"　·　"+row.note);
+  el("proof").className=row.state;
+  show("verdict","J1.1　↔　J2.1　"+words[row.state]);
+  show("path",row.state==="pass"?[path[0].from,...path.map(h=>h.to)].join(" → "):
+    row.state==="unknown"?"missing_input":row.islands.map(it=>it.pins.join("、")).join("　｜　"));
+  show("why",describe(group,row));
+  el("report").href=group+"/report.html"; el("record").href=group+"/report.json";
+  show("report",mode==="B"?"查看逐跳反证 →":"查看时间线与证据 →");
+}
+function zoom(){
+  if(el("photo").disabled)return;
+  show("largeLabel",el("caption").textContent);
+  el("large").src=el("scheme").src; el("large").alt=el("scheme").alt;
+  el("zoom").showModal();
+}
+for(const b of document.querySelectorAll("nav button")) b.onclick=()=>switchCase(b.dataset.mode);
+for(const input of document.querySelectorAll(".row input")) input.onchange=refresh;
+el("photo").onclick=zoom; el("big").onclick=zoom; el("close").onclick=()=>el("zoom").close();
+el("reset").onclick=()=>switchCase(mode);
+for(const [label,run] of [["首次","cold/A"],["复查","warm/A"]]){
+  const entry=data.runs[run].metrics,part=document.createElement("div");
+  part.append(textNode("b",(entry.elapsed_ms/1000).toFixed(3)+" s"),
+    textNode("small",label+"　"+entry.exports+" 次导出"));
+  el("times").append(part);
+}
+switchCase("B");
+el("interactive").hidden=false;
+</script>
+</body></html>

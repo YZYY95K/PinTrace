@@ -1,0 +1,94 @@
+{
+  "schema": "pintrace-observation/1",
+  "date": "2026-12-16",
+  "client": "4.1.128.eafc08c8",
+  "platform": "Windows 11 x64",
+  "mode": "half_offline",
+  "source": "38e3a88",
+  "runs": {
+    "cold/A": {
+      "metrics": {
+        "snapshots": 8,
+        "exports": 8,
+        "cache_hits": 0,
+        "elapsed_ms": 160975.552,
+        "pass": 5,
+        "fail": 3,
+        "unknown": 0
+      },
+      "analysis_sha256": "8005ced715a97adb4671b8609651a0c89a0511c4bd00f409e66ef9e89b1f7842"
+    },
+    "warm/A": {
+      "metrics": {
+        "snapshots": 8,
+        "exports": 0,
+        "cache_hits": 8,
+        "elapsed_ms": 3059.434,
+        "pass": 5,
+        "fail": 3,
+        "unknown": 0
+      },
+      "analysis_sha256": "8005ced715a97adb4671b8609651a0c89a0511c4bd00f409e66ef9e89b1f7842"
+    },
+    "cold/B": {
+      "metrics": {
+        "snapshots": 4,
+        "exports": 4,
+        "cache_hits": 0,
+        "elapsed_ms": 89611.514,
+        "pass": 3,
+        "fail": 1,
+        "unknown": 0
+      },
+      "analysis_sha256": "fc8c7f8a728578ba1ffd9cd71750e350d6d38011e0259643e8e7a883b5cdca6c"
+    },
+    "warm/B": {
+      "metrics": {
+        "snapshots": 4,
+        "exports": 0,
+        "cache_hits": 4,
+        "elapsed_ms": 3095.709,
+        "pass": 3,
+        "fail": 1,
+        "unknown": 0
+      },
+      "analysis_sha256": "fc8c7f8a728578ba1ffd9cd71750e350d6d38011e0259643e8e7a883b5cdca6c"
+    },
+    "check/control": {
+      "metrics": {
+        "snapshots": 2,
+        "exports": 1,
+        "cache_hits": 1,
+        "elapsed_ms": 21604.625,
+        "pass": 1,
+        "fail": 1,
+        "unknown": 0
+      },
+      "analysis_sha256": "a18b63cd5f59fc06138226fb4fc9ce75cbeba9cdbf37d22cfd5d13125f872fc8"
+    },
+    "reuse/C": {
+      "metrics": {
+        "snapshots": 7,
+        "exports": 0,
+        "cache_hits": 6,
+        "elapsed_ms": 3065.14,
+        "pass": 3,
+        "fail": 3,
+        "unknown": 1
+      },
+      "analysis_sha256": "2fa7e6086780e17eaa07a6893702dac52c503694e95d720139724c022901284d"
+    },
+    "reuse/D": {
+      "metrics": {
+        "snapshots": 5,
+        "exports": 0,
+        "cache_hits": 4,
+        "elapsed_ms": 2909.329,
+        "pass": 2,
+        "fail": 2,
+        "unknown": 1
+      },
+      "analysis_sha256": "85acf51a6d7f7aabffc1c96b86c30173c55dcd4e3a9708ea7aeaa7a0b268bd8e"
+    }
+  }
+}
