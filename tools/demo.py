@@ -30,6 +30,9 @@ def bundle(out):
         reports[key] = v
         write_report(manifest, v, out / key)
         for item, shot in zip(v["snapshots"], manifest.snapshots):
+            # The overview displays measured device timings from observations.
+            # The per-run offline timing stays only in the individual report.
+            item.pop("elapsed_ms", None)
             if item["state"] != "unknown":
                 item["drawing"] = shot.path.stem
                 photos[shot.path.stem] = EX / "schematics" / (shot.path.stem + ".png")

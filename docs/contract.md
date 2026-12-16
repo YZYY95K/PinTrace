@@ -36,3 +36,10 @@ JSON 与 HTML 使用同一份字典。字段名只表示机器接口。缺失的
 - metrics 含 snapshots、exports、cache_hits、elapsed_ms、pass、fail、unknown。耗时单位毫秒。exports 是实际尝试调用客户端导出的次数，非项目文件数。
 
 报告不展示个人工程的绝对路径、账号或会话信息。网名、料号和端点本身仍可能是私有设计内容。输出默认本地保存。
+
+## 读取补充字段
+
+- 根节点 tool 记录软件版本。first_is_exact 在 summary 内，仅当首次失败之前至少有一版通过、并且所有更早版本均通过时为真。序列第一版就失败时，无法确定最早的断开转折。
+- change.replaced 列出保留位号但料号、型号或脚号集合有差异的器件。受保护器件的身份变化可能令整个版本未知。equivalent 仅比较脚集合分区，浮空信息还要结合 endpoints、stats 与 rewired。
+- 在路径上的原始位号有别名时，每一步额外给出 from_physical、to_physical 或 via_physical。islands 的 physical_pins 在需要时给出和 pins 下标一一对应的原图引脚。没有别名的脚与规范名称相同。
+- 直接网表的 fingerprint 是原字节 SHA-256。工程的 fingerprint 是完整入口目录的内容及相对路径摘要。耗时属于本次运行，每版 elapsed_ms 包含该版读取和图检查。总耗时还含跨版本核对与组合重放。
