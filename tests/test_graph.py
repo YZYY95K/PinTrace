@@ -99,6 +99,38 @@ class ConnectivityTests(unittest.TestCase):
         self.assertEqual(state["state"], "pass")
         self.assertEqual(len(state["path"]), 1)
 
+    def test_unknown_can_span_a_separate_island(self):
+        for board, allowed in ((circuit(P=["", ""]), ("P",)),
+                               (circuit(P=["Z", ""], Q=["Z", ""]), ("P", "Q"))):
+            self.assertEqual(evaluate(board, rules(*allowed))["code"], "empty_bridge")
+            self.assertEqual(evaluate(board, rules(*allowed, empty_net="isolated"))["state"], "fail")
+        separate = circuit(P=["Z", ""], Q=["Y", ""])
+        self.assertEqual(evaluate(separate, rules("P", "Q"))["state"], "fail")
+        connected = circuit(P=["", ""], Q=["L", "R"])
+        self.assertEqual(evaluate(connected, rules("P", "Q"))["state"], "pass")
+
+    def test_rename_without_confirmed_id_does_not_indicate_removal(self):
+        def revision(name, uid, other=None):
+            parts = [part("J1", ["L"]), part("J2", ["R"]), part(name, ["L", "R"], uid=uid)]
+            if other:
+                parts.append(part(other, ["L", "R"], uid=""))
+            return parse_enet(payload(*parts))
+        for before, after in (("", ""), ("uP", ""), ("", "uQ")):
+            a, b = revision("P", before), revision("Q", after)
+            self.assertEqual(results(rules("P"), a, b)[1]["code"], "possible_rename")
+            self.assertEqual(results(rules("P", identity="reviewed_refs"), a, b)[1]["state"], "fail")
+        old, same = revision("P", "uP", "Q"), revision("Q", "")
+        self.assertEqual(results(rules("P"), old, same)[1]["state"], "fail")
+
+    def test_show_original_pins_for_reviewed_aliases(self):
+        board = parse_enet(wiring(J1=["L"], K2=["R"], Q=["L", "R"]), {"Q": "P", "K2": "J2"})
+        v = evaluate(board, rules("P"))
+        self.assertEqual(v["path"][0]["to_physical"], "Q.1")
+        self.assertEqual(v["path"][1]["via_physical"], "Q")
+        self.assertEqual(v["path"][2]["to_physical"], "K2.1")
+        v = evaluate(board, rules())
+        self.assertEqual(v["islands"][0]["physical_pins"], ["J1.1", "Q.1"])
+
 
 if __name__ == "__main__":
     unittest.main()

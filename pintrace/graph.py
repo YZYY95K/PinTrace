@@ -76,10 +76,12 @@ class IdentityBook:
     def __init__(self, rules: Rules, boards: Iterable[Board]):
         self.rules = rules
         self.anchors: dict[str, Part] = {}
+        self.first_seen: dict[str, Board] = {}
         watched = rules.protected
         for board in boards:
             for name in sorted(watched.intersection(board.parts)):
                 self.anchors.setdefault(name, board.parts[name])
+                self.first_seen.setdefault(name, board)
 
     def check(self, board: Board) -> None:
         protected = self.rules.protected
@@ -93,6 +95,16 @@ class IdentityBook:
                 require(ids.get(anchor.uid, name) == name, "unexpected_rename",
                         "已跟踪器件的标识出现在另一位号。请确认映射。")
             if entry is None:
+                if self.rules.identity == "strict":
+                    # When an allowed component disappears, a newly arrived
+                    # twin without comparable IDs may simply be a renumbering.
+                    # Coexisting parts are not new candidates.
+                    prior = self.first_seen[name].parts
+                    for key, other in board.parts.items():
+                        if (other.identity == anchor.identity and not (other.uid and anchor.uid)
+                                and (key not in prior or prior[key].identity != other.identity)):
+                            raise InputError("possible_rename",
+                                             "旧位号消失，同时出现无法排除的同型器件。请核实映射。")
                 continue
             require(entry.identity == anchor.identity, "different_part",
                     "目标或许可器件的料号、型号或脚位变化，无法继承原映射。")
@@ -149,8 +161,26 @@ def _walk(board: Board, links: dict[Pin, list[Pin]], start: Pin) -> dict:
 
 
 def _island(board: Board, start: Pin, parents: dict) -> dict:
-    return dict(pin=str(start), count=len(parents), pins=[str(p) for p in sorted(parents)],
-                nets=sorted({board.pins[p] for p in parents if board.pins[p]}))
+    ordered = sorted(parents)
+    result = dict(pin=str(start), count=len(parents), pins=[str(p) for p in ordered],
+                  nets=sorted({board.pins[p] for p in ordered if board.pins[p]}))
+    if any(p.ref != board.parts[p.ref].physical for p in ordered):
+        result["physical_pins"] = [board.physical(p) for p in ordered]
+    return result
+
+
+def _unresolved_bridge(board, links, left, right):
+    # One unknown on an endpoint island may complete the connection. A
+    # separate island with two unknowns could connect both sides as well.
+    floating = {p for p in links if not board.pins[p]}
+    if any(p in left or p in right for p in floating):
+        return True
+    while len(floating) >= 2:
+        start = floating.pop()
+        component = _walk(board, links, start)
+        if any(p in floating for p in component):
+            return True
+    return False
 
 
 def _check(board: Board, rules: Rules, book: IdentityBook | None) -> dict:
@@ -174,13 +204,18 @@ def _check(board: Board, rules: Rules, book: IdentityBook | None) -> dict:
         step = b
         while step != a:
             prev, kind, via = left[step]
-            result["path"].append({"from": str(prev), "to": str(step), "kind": kind, "via": via})
+            hop = {"from": str(prev), "to": str(step), "kind": kind, "via": via}
+            for label, pin in (("from", prev), ("to", step)):
+                if board.physical(pin) != str(pin):
+                    hop[label + "_physical"] = board.physical(pin)
+            if kind == "bridge" and board.parts[via].physical != via:
+                hop["via_physical"] = board.parts[via].physical
+            result["path"].append(hop)
             step = prev
         result["path"].reverse()
         return dict(result, state="pass", code="connected", reason="存在可逐跳核对的连通路径。")
     right = _walk(board, links, b)
-    if rules.empty_net == "unknown" and any(not board.pins[p] and (p in left or p in right)
-                                            for p in links):
+    if rules.empty_net == "unknown" and _unresolved_bridge(board, links, left, right):
         return {**unknown("empty_bridge", "相关桥接脚网名为空，不能据此确认断连。"),
                 "stats": stats, "endpoints": endpoints}
     result["islands"] = [_island(board, a, left), _island(board, b, right)]

@@ -92,6 +92,11 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaises(InputError):
             d.build({"g06"})
 
+    def test_completely_unassigned_jumper_cannot_confirm_a_regression(self):
+        result = attempt(circuit(P=["", ""], Q=["L", "R"]), circuit(P=["", ""]), "P", "Q")
+        self.assertEqual(result["state"], "unavailable")
+        self.assertFalse(result["checks"])
+
     def test_unanchored_same_name_in_a_hybrid(self):
         d = Delta(circuit(X=["L", "N"]), circuit(Y=["N", "R"]))
         with self.assertRaisesRegex(InputError, "同名"):
