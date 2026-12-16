@@ -123,13 +123,33 @@ def record(folder, label, value):
     return doc
 
 
-def compare(first, second):
-    # A cloned folder can have a new top-level projectId. Keep every other field.
+def compare(first, second, label):
+    # A cloned folder can have a new top-level projectId.
     def without_project(doc):
         return {k: v for k, v in doc.items() if k != "projectId"}
 
-    require(without_project(first) == without_project(second),
+    if without_project(first) == without_project(second):
+        return
+    # 4.1.128 can leave all IDs empty on the initial, same-invocation seed export.
+    # Accept precisely this transition, checking every other property by designator.
+    require(label == "B11" and all(part["props"]["Unique ID"] == ""
+                                  for part in first["components"].values()),
             "重开后的网表有工程标识以外的差异。")
+    require(all(uid and uid == part["props"]["Unique ID"]
+                for uid, part in second["components"].items()), "重开后器件编号仍不完整。")
+
+    def by_reference(doc):
+        rows = {}
+        for part in doc["components"].values():
+            props = dict(part["props"])
+            props.pop("Unique ID")
+            ref = props["Designator"]
+            require(ref and ref not in rows, "模板中的位号不唯一。")
+            rows[ref] = {**part, "props": props}
+        return {**without_project(doc), "components": rows}
+
+    require(by_reference(first) == by_reference(second), "重开后存在器件编号以外的差异。")
+    print("B11 首份网表的器件编号为空，重开后已补齐。按位号核对其余全部属性一致。", flush=True)
 
 
 def verify_copy(cli, run, entry, label):
@@ -137,7 +157,7 @@ def verify_copy(cli, run, entry, label):
     first = json.loads((run / "before" / (label + ".enet")).read_bytes(), object_pairs_hook=unique)
     result = editor(cli, entry.stem, "verify", clone)
     second = record(run / "raw", label, result)
-    compare(first, second)
+    compare(first, second, label)
     return second
 
 
