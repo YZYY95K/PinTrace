@@ -39,11 +39,17 @@ def sample():
              stats={}, change=None, **evidence(state))
         for i, state in enumerate(states, 1)
     ]
+    snapshots[0]["path"][0]["via"] = "SRC"
+    snapshots[0]["endpoints"][0]["net"] = "SRC"
     snapshots[1]["change"] = {
         "equivalent": True, "renamed": [{"from": "SRC", "to": "IN", "count": 3}],
         "added": [], "removed": [], "rewired": [],
     }
     snapshots[2]["note"] = "撤下两只跳线"
+    snapshots[2]["change"] = {
+        "equivalent": False, "renamed": [], "added": [], "removed": ["JP1", "JP2"],
+        "rewired": ["J1.01", "J2.1"],
+    }
     groups = [
         dict(id=f"g0{i}", title=f"移除 JP{i}", kind="remove", detail="取消跳线",
              pins=[f"JP{i}.1", f"JP{i}.2"]) for i in (1, 2)
@@ -64,7 +70,7 @@ def sample():
         "replay": {
             "from": "v1", "to": "v3", "state": "verified", "reason": "两项共同作用",
             "groups": groups, "kept": ["g01", "g02"], "checks": checks, "trials": 3,
-            "breaks": route("JP1"),
+            "breaks": snapshots[0]["path"],
             "trace": [
                 dict(applied=[g["id"] for g in groups if g["id"] != ch["omit"]],
                      state=ch["state"], code=ch["code"], reason=ch["reason"]) for ch in checks
@@ -89,6 +95,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertEqual(render_html(original), html)
         self.assertIn('lang="zh-CN"', html)
         self.assertIn('<noscript>', html)
+        self.assertIn("确认恢复　v4、v8", html)
         self.assertIn("并联跳线回归", html)
         self.assertNotRegex(html, r'(?i)<(script|link|iframe|img)\b[^>]*\s(?:src|href)\s*=')
         self.assertIn("default-src 'none'", html)

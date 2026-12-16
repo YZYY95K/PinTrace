@@ -5,6 +5,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
 const fs = require("node:fs");
 const {spawnSync} = require("node:child_process");
 const path = require("node:path");
@@ -43,6 +44,11 @@ function check(html, name, extra) {
     const all = selector => Array.from(doc.querySelectorAll(selector));
     const text = selector => one(selector).textContent;
     const data = JSON.parse(text("#data"));
+    const csp = one('meta[http-equiv="Content-Security-Policy"]').content;
+    for (const element of all("script:not([type]),style")) {
+      const fingerprint = createHash("sha256").update(element.textContent).digest("base64");
+      assert.ok(csp.includes("sha256-" + fingerprint));
+    }
     const items = data.snapshots || [], checks = data.replay?.checks || [];
     const errors = [];
     window.addEventListener("error", ev => errors.push(ev.message));
@@ -112,11 +118,14 @@ function check(html, name, extra) {
 check(fixture, "parallel branches", ({one, all, text, revisions, replays}) => {
   assert.deepEqual(all("#summary dd").map(e => e.textContent), ["v3", "v3", "v4、v8", "v5"]);
   assert.ok(text("#replay").includes("任一项均恢复"));
+  assert.deepEqual(all("#checks small").map(e => e.textContent), ["经 JP1 桥接", "经 JP2 桥接"]);
   revisions[2].click();
   assert.ok(text(".broken").includes("JP1"));
+  assert.ok(text("#proof details:last-child summary").includes("移除 JP1、JP2"));
   one("#focus button").click();
   assert.ok(text("#proofTitle").includes("v2"));
   assert.ok(text("#proof").includes("连接分区相同"));
+  assert.ok(text("#proof details:last-child summary").includes("SRC → IN"));
   assert.ok(text("#proof").includes("SRC"));
   for (const idx of [1, 2]) {
     replays[idx].click();
@@ -132,6 +141,7 @@ gap.snapshots = gap.snapshots.slice(3, 6);
 const marker = '</script><img src=x onerror="bad()"><&>\u2028\u2029';
 gap.title = gap.snapshots[0].note = marker;
 gap.snapshots[0].path[0].via = "网".repeat(1024);
+gap.snapshots[0].endpoints[0].net = gap.snapshots[0].path[0].via;
 gap.replay = null;
 gap.metrics = null;
 gap.summary = {...gap.summary, first_fail: "v6", first_break: null, first_is_exact: false,
@@ -144,6 +154,29 @@ check(render(gap), "gap and unsafe text", ({one, all, text, revisions}) => {
   assert.ok(text("#focus").includes(marker));
   assert.equal(one("img"), null);
   assert.equal(text(".edge code"), "网".repeat(1024));
+  assert.equal(text(".originals .ellipsis"), "网".repeat(1024));
+  assert.ok(text("#proof details:last-child").includes("网".repeat(1024)));
+});
+
+const later = structuredClone(gap);
+later.snapshots.push(...[7, 8].map(i => ({...example.snapshots[i === 7 ? 3 : 2], id: "v" + i})));
+later.summary.first_break = "v8";
+later.summary.restored = ["v7"];
+check(render(later), "first observed failure earlier than confirmed transition", ({all, revisions, text}) => {
+  assert.deepEqual(all("#summary dd").map(e => e.textContent), ["v6", "v8", "v7", "v5"]);
+  revisions[2].click();
+  assert.ok(text("#focus button").includes("v4"));
+});
+
+const uncertain = structuredClone(example);
+uncertain.replay.state = "inconclusive";
+uncertain.replay.reason = "一次单项撤回证据不足";
+uncertain.replay.checks[2] = {...example.snapshots[4], omit: "g02"};
+check(render(uncertain), "uncertain single rollback", ({text, replays, one}) => {
+  assert.ok(!text("#replay").includes("任一项均恢复"));
+  assert.ok(text("#replay").includes("证据不足"));
+  replays[2].click();
+  assert.ok(one("#proofTitle .unknown"));
 });
 
 check(render({...example, replay: {state: "unavailable", reason: "基准不可用"}}),

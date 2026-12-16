@@ -43,8 +43,9 @@ def _select(value, shape):
     if value is None:
         return None
     if isinstance(shape, list):
-        return [_select(item, shape[0]) for item in value if isinstance(item, dict)] \
-            if isinstance(value, list) else []
+        if not isinstance(value, list):
+            return []
+        return [_select(item, shape[0]) for item in value if isinstance(item, dict)]
     if isinstance(shape, dict):
         if not isinstance(value, dict):
             return {}
@@ -63,10 +64,14 @@ def _fallback(data: dict) -> str:
     summary = data.get("summary") or {}
     lines = [
         "<noscript><h2>版本摘要</h2>",
+        "<p>" + escape(f"{data.get('source') or '无'} ↔ {data.get('target') or '无'}") + "</p>",
         "<p>首次观察失败　" + escape(str(summary.get("first_fail") or "无"))
-        + "　　首次相邻确认断开　" + escape(str(summary.get("first_break") or "无")) + "</p>",
-        "<ol>",
+        + "　　首次相邻确认断开　" + escape(str(summary.get("first_break") or "无"))
+        + "　　确认恢复　" + escape("、".join(summary.get("restored") or []) or "无") + "</p>",
     ]
+    if summary.get("gaps"):
+        lines.append("<p>未知版本缺少可靠证据，跨越缺口不确认断开或恢复。</p>")
+    lines.append("<ol>")
     for row in data.get("snapshots") or []:
         state = states.get(row.get("state"), "未知")
         lines.append("<li>" + escape(f"{row.get('id') or '无'}　{state}　{row.get('reason') or ''}")
@@ -188,6 +193,7 @@ dd.none{font:500 15px/2.1 system-ui;color:var(--muted)}
 article,aside{padding:22px;min-width:0}
 aside{border-left:1px solid var(--line)}
 #focus h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#focus{scroll-margin-top:14px}
 #focus p{margin-top:4px;color:var(--muted);font-size:13px}
 #proof:not(:empty){margin-top:12px}
 .line{flex-wrap:wrap}
@@ -196,6 +202,8 @@ aside{border-left:1px solid var(--line)}
 .info{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:13px;margin:10px 0}
 .info span{min-width:0}
 .info code{font-weight:600}
+.originals span{display:flex;align-items:baseline;gap:5px;max-width:100%}
+.originals .ellipsis{font-weight:400;max-width:20ch}
 .diagram{position:relative;background-color:#f5f9f9;border:1px solid #e0e9e9;border-radius:7px;
   background-image:radial-gradient(#cedede .75px,transparent .85px);background-size:13px 13px}
 .diagram figcaption{font-size:12px;color:var(--muted);padding:9px 13px 0}
@@ -213,18 +221,22 @@ figure{margin:0}
 .ellipsis{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(94px,22%) minmax(0,1fr);
   align-items:start;text-align:center;padding:16px 12px 19px}
-.bank{min-width:0}
-.bank .pin{margin:auto;max-width:100%;--tone:var(--ink)}
+.bank{position:relative;min-width:0}
+.bank:before{content:"";position:absolute;height:2px;top:18px;left:0;right:50%;background:var(--bad)}
+.bank:first-child:before{left:50%;right:0}
+.bank .pin{position:relative;margin:auto;max-width:100%;--tone:var(--ink)}
 .bank>code{font-size:13px;font-weight:600;margin-top:6px}
 .gap{color:var(--bad);font-size:12px;font-weight:600}
 .gap svg{width:100%;height:38px;display:block;margin-bottom:6px}
 .unsure{padding:22px 14px;color:var(--tone);background:var(--soft);border-radius:6px}
 .broken{display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;font-size:13px;margin-top:10px}
-.broken code{color:var(--bad);font-weight:650}
+.broken code{color:var(--bad);font-weight:650;max-width:100%}
 .flight{font-size:12px;color:var(--muted);flex-wrap:wrap;margin-top:5px}
 aside p{font-size:13px;color:var(--muted);margin:9px 0}
 #checks{display:grid;gap:7px;margin:13px 0}
 .check{border:1px solid var(--line);border-radius:6px;min-height:48px;padding:9px 12px;text-align:left;width:100%}
+.check>span:first-child{display:block;min-width:0}
+.check small{display:block}
 .check strong{font-weight:600;font-size:13px}
 .check .status{flex:none}
 .groups{font:600 13px/1.5 var(--mono);color:var(--ink);margin:8px 0}
@@ -236,6 +248,7 @@ summary::marker{color:var(--muted);font-size:12px}
 details p{font-size:13px;margin:2px 0 10px}
 #records details:last-child{border-bottom:1px solid var(--line)}
 #records summary{padding:13px 4px}
+#records summary small{margin-left:10px;font-weight:400}
 table{width:100%;border-collapse:collapse;text-align:left;font-size:13px;margin:5px 0 14px;table-layout:fixed}
 caption{text-align:left;font-weight:650;margin:4px 0 7px}
 th,td{padding:8px 9px;vertical-align:top;border-bottom:1px solid #e0e8e8;white-space:pre-wrap}
@@ -412,7 +425,7 @@ _SCRIPT = r"""
       fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round"});
     const path = d=>result.append(svg("path",{d,"vector-effect":"non-scaling-stroke"}));
     if(gap){
-      path("M2 10H35 M65 10H98 M45 15l5-10 M52 15l5-10");
+      path("M0 10H35 M65 10H100 M45 15l5-10 M52 15l5-10");
     }else if(type==="bridge"){
       path("M0 10H35V5H65V15H35V10 M65 10H100");
     }else path("M0 10H100");
@@ -464,9 +477,9 @@ _SCRIPT = r"""
     const steps = list(replay?.breaks);
     if(!steps.length) return null;
     const firstStep = steps.find(s=>s.kind==="bridge") || steps[0];
-    const extra = steps.length>1 ? " 等 "+steps.length+" 步" : "";
+    const extra = steps.length>1 ? " "+steps.length+" 处，含" : "";
     return node("div","broken",node("strong","","基准路径中断"+extra),
-      code(text(firstStep.from)+" ─ "+text(firstStep.via)+" ─ "+text(firstStep.to)),
+      code(text(firstStep.from)+" ─ "+text(firstStep.via)+" ─ "+text(firstStep.to),true),
       node("small","",kind(firstStep)+" · "+text(replay.from)+" → "+text(replay.to)));
   }
   function changes(change){
@@ -478,9 +491,27 @@ _SCRIPT = r"""
       table("网络更名",["原名","新名","引脚数"],
         list(change.renamed).map(it=>[code(it.from),code(it.to),it.count])));
   }
+  function changeHint(change){
+    if(!change) return null;
+    const notes=[];
+    if(change.equivalent===true) notes.push("连接分区相同");
+    for(const [label,rows] of [["新增",change.added],["移除",change.removed],["改接",change.rewired]]){
+      if(list(rows).length) notes.push(label+" "+(rows.length<=2 ? joined(rows) : rows.length+" 项"));
+    }
+    const names=list(change.renamed);
+    if(names.length===1) notes.push(text(names[0].from)+" → "+text(names[0].to));
+    if(names.length>1) notes.push(names.length+" 个网络更名");
+    if(!notes.length && change.equivalent===false) notes.push("连接分区有变化");
+    if(!notes.length) return null;
+    const line=node("small","ellipsis",notes.join(" · "));
+    line.title=line.textContent;
+    return line;
+  }
   function snapshotDetails(row){
     const stats = row.stats || {};
-    return fold("本版差异与输入记录",
+    return fold(node("span","","本版端点、差异与输入记录",changeHint(row.change)),
+      table("端点映射",["规范引脚","原始引脚","完整网名"],
+        list(row.endpoints).map(e=>[code(e.pin),code(e.physical),code(e.net)])),
       changes(row.change),
       fields([["器件",stats.components],["引脚",stats.pins],["网络",stats.nets],
               ["空网络引脚",stats.floating],["桥接",stats.bridges]]),
@@ -527,17 +558,30 @@ _SCRIPT = r"""
     const pins = list(row.endpoints);
     const originals = pins.map(e=>{
       const alias=e.physical && e.physical!==e.pin ? "（对应 "+text(e.pin)+"）" : "";
-      return node("span","",code(e.physical),alias," · ",code(e.net));
+      return node("span","",code(e.physical),alias," · ",code(e.net,true));
     });
     proof.replaceChildren(diagram(row));
-    if(pins.length) proof.append(node("div","info",node("strong","","原始引脚"),...originals));
+    if(pins.length) proof.append(node("div","info originals",node("strong","","原始引脚"),...originals));
     if(replay && row.id===replay.to && list(replay.breaks).length) proof.append(interrupted());
     const detail=proofDetails(row);
     if(detail) proof.append(detail);
     proof.append(snapshotDetails(row));
   }
   function checkName(ch){
-    return ch.omit==null ? "同时应用 "+kept.length+" 项" : "撤回「"+groupName(ch.omit)+"」";
+    if(ch.omit!=null) return "撤回「"+groupName(ch.omit)+"」";
+    if(!kept.length) return "基准组合";
+    return kept.length>1 ? "同时应用 "+kept.length+" 项" : "应用保留改动";
+  }
+  function checkLabel(ch){
+    const title = node("span","",node("strong","",checkName(ch)));
+    if(state(ch)==="pass" && list(ch.path).length){
+      const bridges=ch.path.filter(step=>step.kind==="bridge").map(step=>step.via);
+      const hint=bridges.length ? "经 "+bridges.join(" → ")+" 桥接" : "同网 "+text(ch.path[0].via);
+      const line=node("small","ellipsis",hint);
+      line.title=hint;
+      title.append(line);
+    }
+    return title;
   }
   function showCheck(idx){
     const ch=checks[idx], target=version(replay.to), retained=kept.filter(id=>id!==ch.omit);
@@ -598,7 +642,11 @@ _SCRIPT = r"""
       controls.setAttribute("role","group");
       controls.setAttribute("aria-label","选取重放证据，可用方向键切换");
       for(const [idx,ch] of checks.entries()){
-        const btn=action(node("strong","",checkName(ch)),()=>showCheck(idx),"check "+state(ch));
+        const btn=action(checkLabel(ch),ev=>{
+          showCheck(idx);
+          if(ev.detail>0 && window.matchMedia?.("(max-width:800px)").matches)
+            byId("focus").scrollIntoView?.({block:"start"});
+        },"check "+state(ch));
         btn.append(status(ch));
         btn.setAttribute("aria-controls","proof");
         checkButtons.push(btn);
@@ -637,7 +685,9 @@ _SCRIPT = r"""
       list(data.bridges).map(b=>[code(b.ref),code(joined(b.pins)),code(b.part)]));
     const rule=label({strict:"严格核对",reviewed_refs:"已复核位号"},data.identity);
     const empty=label({unknown:"无法判定",isolated:"独立孤点"},data.empty_net);
-    log.append(fold("判定规则与运行统计",
+    const run=metrics.elapsed_ms==null ? "" : "导出尝试 "+text(metrics.exports)+" 次 · 缓存命中 "+
+      text(metrics.cache_hits)+" 次 · "+metrics.elapsed_ms+" 毫秒";
+    log.append(fold(node("span","","判定规则与运行统计",node("small","",run)),
       fields([["端点身份",rule],["空网络",empty],["快照",metrics.snapshots ?? snapshots.length],
               ["实际导出尝试",metrics.exports],["缓存命中",metrics.cache_hits],["总耗时（毫秒）",metrics.elapsed_ms]]),
       bridges || node("p","","无获准桥接的器件。"),
