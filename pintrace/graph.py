@@ -96,16 +96,17 @@ class IdentityBook:
                         "已跟踪器件的标识出现在另一位号。请确认映射。")
             if entry is None:
                 if self.rules.identity == "strict":
-                    # When an allowed component disappears, a newly arrived
-                    # twin without comparable IDs may simply be a renumbering.
-                    # Coexisting parts are not new candidates.
+                    # After the exact-UID check above, two populated IDs prove
+                    # distinctness. Otherwise a reused ref alone is insufficient:
+                    # only a stable UID proves the twin already coexisted.
                     prior = self.first_seen[name].parts
                     for key, other in board.parts.items():
+                        if other.identity != anchor.identity or (other.uid and anchor.uid):
+                            continue
                         old = prior.get(key)
-                        distinct = (not old or old.identity != other.identity
-                                    or (old.uid and other.uid and old.uid != other.uid))
-                        if (other.identity == anchor.identity and not (other.uid and anchor.uid)
-                                and distinct):
+                        same_twin = (old and old.identity == other.identity
+                                     and old.uid and old.uid == other.uid)
+                        if not same_twin:
                             raise InputError("possible_rename",
                                              "旧位号消失，同时出现无法排除的同型器件。请核实映射。")
                 continue

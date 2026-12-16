@@ -120,10 +120,27 @@ class ConnectivityTests(unittest.TestCase):
             self.assertEqual(results(rules("P"), a, b)[1]["code"], "possible_rename")
             self.assertEqual(results(rules("P", identity="reviewed_refs"), a, b)[1]["state"], "fail")
         old, same = revision("P", "uP", "Q"), revision("Q", "")
-        self.assertEqual(results(rules("P"), old, same)[1]["state"], "fail")
+        self.assertEqual(results(rules("P"), old, same)[1]["code"], "possible_rename")
         before = parse_enet(payload(part("J1", ["L"]), part("J2", ["R"]),
                                     part("P", ["L", "R"], uid=""), part("Q", ["X", "Y"], uid="old")))
         self.assertEqual(results(rules("P"), before, revision("Q", "new"))[1]["code"], "possible_rename")
+
+    def test_coexisting_twin_needs_positive_evidence_to_rule_out_rename(self):
+        for anchor_uid, old_uid, current_uid in itertools.product(("", "p"), ("", "q"), ("", "q", "new")):
+            with self.subTest(anchor=anchor_uid, old=old_uid, new=current_uid):
+                a = parse_enet(payload(part("J1", ["L"]), part("J2", ["R"]),
+                                       part("P", ["L", "R"], uid=anchor_uid),
+                                       part("Q", ["X", "Y"], uid=old_uid)))
+                b = parse_enet(payload(part("J1", ["L"]), part("J2", ["R"]),
+                                       part("Q", ["L", "R"], uid=current_uid)))
+                checked = results(rules("P"), a, b)[1]
+                # A UID distinct from P's, or a UID matching a simultaneous twin,
+                # supplies positive evidence that Q cannot be the missing P.
+                proved = current_uid and (anchor_uid or old_uid == current_uid)
+                if proved:
+                    self.assertEqual(checked["state"], "fail")
+                else:
+                    self.assertEqual(checked["code"], "possible_rename")
 
     def test_show_original_pins_for_reviewed_aliases(self):
         board = parse_enet(wiring(J1=["L"], K2=["R"], Q=["L", "R"]), {"Q": "P", "K2": "J2"})

@@ -1,7 +1,7 @@
 import itertools
 import random
 import unittest
-from pintrace.graph import evaluate
+from pintrace.graph import IdentityBook, evaluate
 from pintrace.model import InputError, parse_enet
 from pintrace.replay import Delta, replay
 from tests.make import part, payload, wiring
@@ -13,6 +13,20 @@ def attempt(start, finish, *bridges, **options):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_past_ref_cannot_validate_a_reappearing_twin_without_uid(self):
+        def board(*parts):
+            return parse_enet(payload(part("J1", ["L"]), part("J2", ["R"]), *parts))
+        p = part("P", ["L", "R"], uid="p")
+        a = board(p, part("R4", ["X", "Y"], uid="old"))
+        b = board(p)
+        c = board(part("R4", ["L", "R"], uid=""))
+        policy = rules("P")
+        for history, previous in (((a, c), a), ((b, c), b), ((a, b, c), b)):
+            with self.subTest(snapshots=len(history), previous=len(previous.parts)):
+                book = IdentityBook(policy, history)
+                self.assertEqual(evaluate(c, policy, book)["code"], "possible_rename")
+                self.assertNotEqual(replay("prev", "c", previous, c, policy, book)["state"], "verified")
+
     def test_parallel_removals_and_noise(self):
         a = circuit(JP1=["L", "R"], JP2=["R", "L"], R4=["L", "R"])
         b = parse_enet(wiring(J1=["S"], J2=["T"]))
