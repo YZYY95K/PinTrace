@@ -65,6 +65,19 @@ class Rules:
         return {self.source.ref, self.target.ref} | {b.ref for b in self.bridges}
 
 
+def _could_be_renamed(anchor: Part, other: Part) -> bool:
+    """Exclusion test for a vanished ref. Never use this to grant a bridge."""
+    # Missing catalogue values give no evidence either way. The exported
+    # pin numbers are required. A known UID takes precedence over catalogue data.
+    if anchor.uid and other.uid:
+        return anchor.uid == other.uid
+    if anchor.sku and other.sku and anchor.sku != other.sku:
+        return False
+    if anchor.model and other.model and anchor.model != other.model:
+        return False
+    return anchor.pinout == other.pinout
+
+
 class IdentityBook:
     """Guard endpoint and bridge identity across snapshots, including removals.
 
@@ -101,14 +114,14 @@ class IdentityBook:
                     # only a stable UID proves the twin already coexisted.
                     prior = self.first_seen[name].parts
                     for key, other in board.parts.items():
-                        if other.identity != anchor.identity or (other.uid and anchor.uid):
+                        if not _could_be_renamed(anchor, other):
                             continue
                         old = prior.get(key)
                         same_twin = (old and old.identity == other.identity
                                      and old.uid and old.uid == other.uid)
                         if not same_twin:
                             raise InputError("possible_rename",
-                                             "旧位号消失，同时出现无法排除的同型器件。请核实映射。")
+                                             "旧位号消失，另有脚号相同的器件。请核对唯一标识、料号和型号，确认是否改名。")
                 continue
             require(entry.identity == anchor.identity, "different_part",
                     "目标或许可器件的料号、型号或脚位变化，无法继承原映射。")
