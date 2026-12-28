@@ -12,6 +12,17 @@
 | 首次观察和确认转折分开 | 首次失败前有缺失。 | D02 未知，D03 首次观察失败，D04 恢复，D05 首次相邻确认断开。首次发生时间不确定。 | [D 清单](../examples/D.json) |
 | 客户端、缓存、回查 | 两批同一输入应给出相同的路径、版本结论和单项反证。 | 冷、热记录和脱敏网表重算一致。八版实测第二次导出 0 次。 | [实测数据](observations.json) · [验收程序](../tools/accept.py) |
 
+## 双删对照的复核入口
+
+在仓库根目录生成图册后，选择 B，保持两只跳线关闭，保留 R4。此时显示的是独立对照 B00_control。两份对照均从 B11 开始，只改变许可范围。
+
+| 清单 | 末版 | 逐项撤回的结果 | 依据 |
+| --- | --- | --- | --- |
+| [B-control](../examples/B-control.json) | 7 件，R4 仍在 | 两项共同导致断开，单独恢复 JP1 或 JP2 均连通 | 公开网表重算，与 [check/control 实机记录](observations.json)的分析摘要核对 |
+| [B-one-control](../examples/B-one-control.json) | 同图，同样 7 件 | 只撤回移除 JP1 就能连通。恢复未获许可的 JP2 仍然断开 | 只改许可，使用脱敏网表重算，没有单独的客户端测量 |
+
+关闭 R4 后回到四版时间线。B00 只有 6 件。两种条件下均可打开当前版本的网页报告，或通过对应 JSON 的 snapshots 数组按编号找到该行。图册上的工程时间采自 0.1.0。
+
 ## 版本与复验范围
 
 **0.1.2 · 2026 年 12 月 28 日。** [四项回归测试](../tests/test_missing_part_data.py)包含 81 种可选料号、型号组合。将同一只双脚跳线的位号从 P 改为 Q，并去掉 Q 的唯一标识。料号、型号分别缺失或同时缺失时，末版保留未知，组合反证不可用，`--gate` 返回 4。保留相同唯一标识、明确不同标识、脚号变化、已证实共存及人工复核的对照。运行 `python -B -X utf8 -m unittest tests.test_missing_part_data` 可独立复查。
@@ -73,7 +84,7 @@ python -B -X utf8 -m unittest tools.fixtures.test_recordings
 ```powershell
 python -B -X utf8 tools/demo.py
 node tools/check_demo.cjs pintrace-out/demo/index.html
-node tools/check_report.cjs pintrace-out/demo/A/report.html pintrace-out/demo/B/report.html pintrace-out/demo/B-one/report.html pintrace-out/demo/C/report.html pintrace-out/demo/D/report.html
+node tools/check_report.cjs pintrace-out/demo/A/report.html pintrace-out/demo/B/report.html pintrace-out/demo/B-one/report.html pintrace-out/demo/C/report.html pintrace-out/demo/D/report.html pintrace-out/demo/B-control/report.html pintrace-out/demo/B-one-control/report.html
 ```
 
 `analysis_sha256` 对选定的状态、引脚、路径、差异、时间线和反证内容计算摘要，字段见验收程序的 `canonical` 函数。它排除运行计时、缓存、原工程指纹等随环境变化的字段。摘要用于复核公开示例与采集记录的一致性，不能代替亲自重开工程。

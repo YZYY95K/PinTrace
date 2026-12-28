@@ -790,7 +790,12 @@ _SCRIPT = r"""
   timeline();
   replayControls();
   records();
-  showSnapshot(first>=0 ? first : 0);
+  // Open an exact version selected in the showcase. Unlinked reports
+  // and unknown fragments keep the first-failure default.
+  const requested = location.hash.startsWith("#snapshot=")
+    ? snapshots.findIndex(r => "#snapshot=" + encodeURIComponent(r.id) === location.hash)
+    : -1;
+  showSnapshot(requested >= 0 ? requested : first >= 0 ? first : 0);
   byId("app").hidden=false;
 })();
 """

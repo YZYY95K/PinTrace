@@ -17,7 +17,7 @@ python -B -X utf8 tools/demo.py
 python -B -X utf8 tools/accept.py
 ```
 
-打开 `pintrace-out/demo/index.html`。先保留 R4，恢复一只跳线，再撤掉与这只跳线对应的许可。页面会切换到真实绘制的对照原理图，也可打开各例的逐跳报告。图册只切换已核验的组合。也可以直接运行任一案例。
+打开 `pintrace-out/demo/index.html`。保持上方 JP1 关闭，保留 R4，打开下方 JP2，确认两端从断开变为连通。关闭“JP2 允许跨接 1、2 脚”，同一张图会重新显示断开。图册只切换已核验的组合。点击报告可定位到当前版本，JSON 保存该组的完整时间线。也可以直接运行任一案例。
 
 | 命令 | 可核对的预期 |
 | --- | --- |
@@ -26,6 +26,8 @@ python -B -X utf8 tools/accept.py
 | `python -m pintrace examples/B-one.json -o out/B-one` | 工程完全相同，只许可 JP1。第一次确认断开提前到 B01。 |
 | `python -m pintrace examples/C.json -o out/C` | C02 断开，C04 恢复。C05 缺网表，C06 观察到断开，C07 再次恢复。 |
 | `python -m pintrace examples/D.json -o out/D` | D03 首次观察到断开。因 D02 未知，直到 D04 → D05 才能相邻确认一次断开。 |
+
+两只跳线都拆下时，保留 R4 会打开独立的双删对照。可选择[许可两只](examples/B-control.json)或[只许可 JP1](examples/B-one-control.json)。两份清单都从 B11 到 B00_control，末版有 7 个器件。关闭 R4 则回到原四版序列，B00 有 6 个器件。
 
 每个输出目录有 `report.html` 与 `report.json`。运行时可用 `--gate` 接入持续集成。默认退出码 0 表示报告生成完成，即使报告中有断开或未知。使用 `--gate` 后，0 为全部通过，3 为有断开，4 为有未知或所请求的组合反证未完成，4 的优先级高于 3。清单或输出错误返回 2。示例 B 中有预期内的断开，启用此选项会返回 3。
 

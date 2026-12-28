@@ -123,9 +123,11 @@ dialog::backdrop{background:#0b2432b8}dialog .bar{position:sticky;top:0;backgrou
 </div>
 <div class="full" id="reports">
 <div><h2>查看完整证据</h2><p>报告以本地脱敏网表重算，包含逐跳路径和逐项撤回结果。</p>
-<div class="list"><a href="A/report.html">A　八版定位</a><a href="B/report.html">B　双跳线反证</a><a href="C/report.html">C　断开与恢复</a><a href="D/report.html">D　未知区间</a><a href="B-one/report.html">B　只许可 JP1</a></div>
+<div class="list"><a href="A/report.html">A　八版定位</a><a href="B/report.html">B　双跳线反证</a><a href="C/report.html">C　断开与恢复</a><a href="D/report.html">D　未知区间</a><a href="B-one/report.html">B　只许可 JP1</a>
+<a href="B-control/report.html">双删保留 R4</a>
+<a href="B-one-control/report.html">双删保留 R4 · 只许可 JP1</a></div>
 </div>
-<div><h2>八个完整工程的实测</h2><p>Windows 11 本机用 CLI 逐版导出，随后复查同一批目录。下列时间含分析和客户端调用，不含网页写入。</p>
+<div><h2>八个完整工程的实测</h2><p>0.1.0 在 Windows 11 上用 CLI 逐版导出，随后复查同一批目录。下列时间含分析和客户端调用，不含网页写入。</p>
 <div id="times" class="metrics"></div></div>
 <div><h2>使用范围</h2><p>开关切换已有工程记录。每个桥接都需要明确许可，普通电阻不自动短接。反证只覆盖选定版本和分组，不能说明硬件一定正常，也不保证找出唯一原因。</p></div>
 </div>
@@ -139,7 +141,7 @@ const el = id => document.getElementById(id);
 const data = JSON.parse(el("data").textContent);
 const sections = {
   A:["找出第一处断开","比较 A05 和 A06。两版都通过了严格 DRC，其中只有一版能从 J1.1 到达 J2.1。",5],
-  B:["撤回哪一项能恢复？","初始状态只拆下两只跳线。试着恢复任意一只，或改变 JP2 的桥接许可。",0],
+  B:["撤回哪一项能恢复？","先只恢复下方 JP2，再关闭 JP2 的跨接许可。观察同一张图怎样从连通变成断开。",0],
   C:["恢复之后又缺了一版","C04 和 C07 均能确认恢复。C05 的网表缺失，无法确定下一次断开发生在哪一版。",4],
   D:["首次观察与确认转折","D03 是第一次看到断开。D02 未知，首次能相邻确认的断开要到 D05。",2]
 };
@@ -166,7 +168,9 @@ function describe(group, row) {
   if(mode==="B"){
     if(group==="B-one"&&row.id==="B01")return "JP2 仍在图上，但许可只覆盖 JP1，工具不会自动跨过 JP2。";
     if(row.id==="B11")return "图上有两条支路。当前展示找到的一条许可路径。试着单独拆下 JP1。";
-    if(row.id==="B00_control")return "保留 R4 仍然断开。恢复上方或下方任一受许可的跳线，即可重建通路。";
+    if(row.id==="B00_control")return group==="B"
+      ? "保留 R4 仍然断开。恢复任一跳线都能连通。此对照已与工程记录核对。"
+      : "只许可 JP1。恢复 JP1 能连通，单独恢复 JP2 仍断开。此对照仅用脱敏网表重算。";
     if(row.id==="B00")return "去掉辅助电阻不改变结论。试着只恢复 R4，观察同一对端点。";
     return "恢复的跳线单独提供完整路径。这条路径可以和另一份真实对照工程逐脚核对。";
   }
@@ -219,8 +223,12 @@ function refresh(){
   show("path",row.state==="pass"?[path[0].from,...path.map(h=>h.to)].join(" → "):
     row.state==="unknown"?"missing_input":row.islands.map(it=>it.pins.join("、")).join("　｜　"));
   show("why",describe(group,row));
-  el("report").href=group+"/report.html"; el("record").href=group+"/report.json";
-  show("report",mode==="B"?"查看逐跳反证 →":"查看时间线与证据 →");
+  const control=row.id==="B00_control";
+  const folder=group+(control?"-control":"");
+  el("report").href=folder+"/report.html#snapshot="+encodeURIComponent(row.id);
+  el("record").href=folder+"/report.json";
+  show("report",control?"查看双删对照 →":"查看 "+row.id+" 的证据 →");
+  show("record",control?"对照 JSON":"时间线 JSON");
 }
 function zoom(){
   if(el("photo").disabled)return;

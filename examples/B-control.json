@@ -1,0 +1,42 @@
+{
+  "title": "双删对照　保留 R4，许可 JP1 和 JP2",
+  "schema": "pintrace/1",
+  "source": "J1.1",
+  "target": "J2.1",
+  "identity": "strict",
+  "empty_net": "unknown",
+  "bridges": [
+    {
+      "ref": "JP1",
+      "pins": [
+        "1",
+        "2"
+      ],
+      "part": "C21189"
+    },
+    {
+      "ref": "JP2",
+      "pins": [
+        "1",
+        "2"
+      ],
+      "part": "C21189"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "B11",
+      "enet": "inputs/B11.enet",
+      "note": "两只跳线和辅助电阻 R4 都在。"
+    },
+    {
+      "id": "B00_control",
+      "enet": "inputs/B00_control.enet",
+      "note": "保留辅助电阻 R4，仅移除两只跳线。"
+    }
+  ],
+  "replay": {
+    "from": "B11",
+    "to": "B00_control"
+  }
+}
